@@ -44,7 +44,7 @@ export interface ListDraftsDeps {
 
 /**
  * Read every repository post the CDN does not serve and keep the drafts,
- * sorted by `title`, then `slug`.
+ * sorted by `title`, then `slug`. Rejects if any repository read fails.
  */
 export async function listDrafts(
     deps: ListDraftsDeps,
@@ -52,10 +52,10 @@ export async function listDrafts(
 ): Promise<WikiPostDetail[]> {
     const published = options?.publishedUuids ?? new Set<string>();
     const cdnLoaded = options?.cdnLoaded ?? options?.publishedUuids != null;
-    const limit = options?.limit ?? DEFAULT_DRAFT_LIMIT;
+    const limit = Math.max(0, options?.limit ?? DEFAULT_DRAFT_LIMIT);
     const concurrency = Math.max(
         1,
-        options?.concurrency ?? DEFAULT_DRAFT_CONCURRENCY,
+        Math.floor(options?.concurrency ?? DEFAULT_DRAFT_CONCURRENCY) || 1,
     );
 
     let candidates = (await deps.listUuids()).filter(
@@ -80,10 +80,12 @@ export async function listDrafts(
         ),
     );
 
+    // YAML may parse `title: 2024` as a number, so compare as strings.
     return posts
         .filter((post): post is WikiPostDetail => post?.draft === true)
         .sort(
             (a, b) =>
-                a.title.localeCompare(b.title) || a.slug.localeCompare(b.slug),
+                String(a.title).localeCompare(String(b.title)) ||
+                String(a.slug).localeCompare(String(b.slug)),
         );
 }

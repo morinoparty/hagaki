@@ -54,6 +54,16 @@ describe("listDrafts", () => {
         expect(r.reads).not.toContain("pub");
     });
 
+    it("sorts titles that YAML parsed as numbers", async () => {
+        const r = repo([
+            post("a", 2025 as unknown as string, true),
+            post("b", 2024 as unknown as string, true),
+            post("c", "Foo", true),
+        ]);
+        const drafts = await listDrafts(r.deps, { cdnLoaded: true });
+        expect(drafts.map((d) => d.uuid)).toEqual(["b", "a", "c"]);
+    });
+
     it("caps reads at limit when the CDN did not load", async () => {
         const r = repo(
             Array.from({ length: 10 }, (_, i) => post(`u${i}`, "T", true)),
