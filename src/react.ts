@@ -5,10 +5,10 @@
  * server loaders / SSR routes without pulling `@mdxeditor/editor` into the
  * bundle. The client-only editor lives in `hagaki/editor`.
  *
- * Markdown (MDX) → React itself is the consumer's job (remark-mdx/MDX + a
- * component mapping); hagaki provides the `<Image>` component that
- * `<Image imageId="…" />` in the body maps to (`components={{ Image }}`),
- * plus the `HagakiImageConfig` provider that tells it how to resolve URLs.
+ * It provides the `<Image>` component that `<Image imageId="…" />` in the
+ * body maps to (`components={{ Image }}`), plus the `HagakiImageConfig`
+ * provider that tells it how to resolve URLs. Rendering a whole body (MDX →
+ * React) lives in the optional `hagaki/react/mdx` entry.
  */
 export type {
     HagakiImageConfigProps,

@@ -155,9 +155,15 @@ modified:
 
 ## 記事本文
 
-MDX（Markdown + `<Image />` コンポーネントのみ）。hagaki 自身はレンダリングを持たず、
-利用側が remark/MDX パイプラインで `components={{ Image }}`（`hagaki/react` の
-`<Image>`）を渡して描画する。
+MDX（Markdown + `<Image />` コンポーネント + `:::note` などの admonition）。
+`hagaki/react/mdx` の `<HagakiMarkdown source={…} />` で描画できる（optional peer
+の `rehype-react` / `remark-directive` / `remark-gfm` / `remark-rehype` が必要）。
+独自の remark/MDX パイプラインで描画する場合は `components={{ Image }}`
+（`hagaki/react` の `<Image>`）を渡す。
+
+- admonition の種類は `note` / `tip` / `info` / `caution` / `danger`。
+  `<aside data-admonition="note">` として描画される（スタイルは持たない）。
+- それ以外の directive や `<Image>` 以外の JSX・式は評価せず、元のテキストのまま表示する。
 
 画像は `imageComponentMarkdown()` が出力する正規形で書く:
 

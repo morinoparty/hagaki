@@ -29,6 +29,8 @@ GitHub Packages にある。`@morinoparty:registry=https://npm.pkg.github.com` �
 pnpm add @morinoparty/hagaki
 # エディタを使う場合 (lexical は @mdxeditor/editor と同じ版にそろえる)
 pnpm add @mdxeditor/editor @mdxeditor/gurx lexical@^0.48.0 react react-dom
+# 本文を hagaki/react/mdx で描画する場合
+pnpm add react rehype-react remark-directive remark-gfm remark-rehype
 ```
 
 動作環境は Node.js 26.12 以上。
@@ -331,6 +333,7 @@ export default defineConfig({
 | ------------------------- | ---------------------------------------------------------------------- | ------------------------------------ |
 | `hagaki`                  | `createHagakiClient`、型、`toUrlSlug`、`resolveCdnUrl` など            | どこでも                             |
 | `hagaki/react`            | `<Image>` と `HagakiImageConfig` (SSR 可、エディタなし)                | どこでも                             |
+| `hagaki/react/mdx`        | `<HagakiMarkdown>` / `markdownToReact` (本文 MDX → React、eval なし)   | どこでも                             |
 | `hagaki/editor`           | `HagakiEditor` とツールバー部品                                        | ブラウザ                             |
 | `hagaki/image`            | AVIF エンコードと blurhash (`processImage` など)、`validateAvifUpload` | エンコードはブラウザ、検証はどこでも |
 | `hagaki/markdown`         | `<Image />` の組み立て・抽出、画像パスの差分、blurhash ユーティリティ  | どこでも                             |
