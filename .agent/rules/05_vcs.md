@@ -7,7 +7,7 @@
 ## 作業完了後の流れ
 
 - 作業が終わったら、ユーザーに確認を求めずに、以下を続けて行うこと
-    1. `pnpm run typecheck && pnpm run check:ci && pnpm run build` で型チェック・Biome のチェック・ビルドが通ることを確認する
+    1. `pnpm run typecheck && pnpm run check:ci && pnpm test && pnpm run build` で型チェック・Biome のチェック・テスト・ビルドが通ることを確認する
     2. すべての変更をコミットする
     3. ブランチを push する
     4. `gh pr create` で main ブランチに対してプルリクエストを作成する
