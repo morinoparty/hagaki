@@ -6,6 +6,8 @@ export type {
 export { createHagakiClient } from "./api/client.js";
 export type { ContentConfig } from "./api/content.js";
 export { parseEditorList, parseExtraFrontmatter } from "./api/content.js";
+export type { PostForEdit, PostRef } from "./api/edit.js";
+export { createEmptyPost } from "./api/edit.js";
 export { summarizeEditors } from "./api/editors.js";
 export type {
     PathCommit,
