@@ -3,9 +3,11 @@
 import {
     AdmonitionDirectiveDescriptor,
     codeBlockPlugin,
+    createRootEditorSubscription$,
     directivesPlugin,
     headingsPlugin,
     imagePlugin,
+    insertJsx$,
     jsxPlugin,
     linkPlugin,
     listsPlugin,
@@ -14,6 +16,7 @@ import {
     markdownShortcutPlugin,
     quotePlugin,
     type RealmPlugin,
+    realmPlugin,
     type Translation,
     tablePlugin,
     thematicBreakPlugin,
@@ -24,13 +27,18 @@ import {
     isValidElement,
     type MutableRefObject,
     type ReactNode,
+    type RefObject,
     useMemo,
+    useRef,
 } from "react";
 import type { ImageComponentAttrs } from "../markdown/image-jsx.js";
 import { Content } from "./Content.js";
+import { hasImageFileItems, pickImageFiles } from "./image-files.js";
 import {
     createImageComponentDescriptor,
     ImageComponentContext,
+    type ImageComponentContextValue,
+    imageComponentJsx,
 } from "./image-jsx.js";
 import { defaultPlugins } from "./plugins.js";
 import { Toolbar } from "./Toolbar.js";
@@ -59,7 +67,8 @@ export interface HagakiEditorRootProps {
      * MDX image flow: analyze the file + start the pending encode
      * (`startPending` from `hagaki/pending-images`), resolving with the
      * attributes for the `<Image />` component to insert. Consumed by
-     * `<HagakiEditor.InsertImage.ComponentButton>`.
+     * `<HagakiEditor.InsertImage.ComponentButton>`, and by pasting or
+     * dropping image files into the editor (unless `plugins` is set).
      */
     onInsertImage?: (file: File) => Promise<ImageComponentAttrs>;
     /**
@@ -73,6 +82,8 @@ export interface HagakiEditorRootProps {
     /** Optional autocompletion suggestions for the image dialog. */
     imageAutocompleteSuggestions?: string[];
     className?: string;
+    /** Shown while the editor is empty (MDXEditor's `placeholder`). */
+    placeholder?: ReactNode;
     /** Fallback when no `<HagakiEditor.Content>` slot is provided. */
     contentEditableClassName?: string;
     /** MDXEditor's `suppressHtmlProcessing`. Defaults to `true`. */
@@ -113,9 +124,119 @@ function resolveSlots(children: ReactNode): ResolvedSlots {
     return slots;
 }
 
+/**
+ * Collapse the DOM selection to the drop point (if it is inside `root`), so a
+ * drop inserts there instead of replacing the current selection. Lexical picks
+ * the new selection up through its `selectionchange` listener.
+ */
+function placeCaretAtDrop(root: HTMLElement, event: DragEvent): void {
+    const { clientX: x, clientY: y } = event;
+    let range: Range | null = null;
+    if (document.caretPositionFromPoint) {
+        const pos = document.caretPositionFromPoint(x, y);
+        if (pos) {
+            range = document.createRange();
+            range.setStart(pos.offsetNode, pos.offset);
+        }
+    } else {
+        range = document.caretRangeFromPoint?.(x, y) ?? null;
+    }
+    if (!range || !root.contains(range.startContainer)) return;
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+}
+
+/**
+ * Routes pasted / dropped image files through `onInsertImage` and inserts an
+ * `<Image />` component for each, in order, instead of MDXEditor's default
+ * `<img>` handling. Other payloads fall through untouched. Reads the handlers
+ * through a ref because MDXEditor initializes plugins only once.
+ */
+function imagePastePlugin(
+    handlers: RefObject<ImageComponentContextValue>,
+): RealmPlugin {
+    return realmPlugin({
+        init(realm) {
+            const insertFiles = async (files: File[]) => {
+                for (const file of files) {
+                    const { onInsertImage, onError } = handlers.current ?? {};
+                    if (!onInsertImage) return;
+                    try {
+                        // insertJsx$ (like the ComponentButton) instead of
+                        // insertMarkdown$: it focuses the active editor itself
+                        // and also works inside nested editors (admonitions).
+                        realm.pub(
+                            insertJsx$,
+                            imageComponentJsx(await onInsertImage(file)),
+                        );
+                    } catch (e) {
+                        // Same reporting as the ComponentButton; keep going
+                        // with the remaining files.
+                        if (onError) onError(e);
+                        else console.error(e);
+                    }
+                }
+            };
+            // DOM listeners instead of Lexical's PASTE_COMMAND / DROP_COMMAND:
+            // command objects are compared by identity, so importing them
+            // breaks when `lexical` and MDXEditor's copy are two instances.
+            // Capturing on the root runs before Lexical's own root listeners
+            // (and imagePlugin's `<img>` upload); stopImmediatePropagation
+            // also skips them when the root itself is the event target.
+            const handle = (event: ClipboardEvent | DragEvent) => {
+                if (!handlers.current?.onInsertImage) return;
+                const files = pickImageFiles(
+                    "clipboardData" in event
+                        ? event.clipboardData
+                        : event.dataTransfer,
+                );
+                if (files.length === 0) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                if (event.type === "drop" && current) {
+                    placeCaretAtDrop(current, event as DragEvent);
+                }
+                void insertFiles(files);
+            };
+            // Without imagePlugin nothing cancels `dragover` for file drags,
+            // and the browser then never fires `drop`.
+            const allowDrop = (event: DragEvent) => {
+                if (
+                    handlers.current?.onInsertImage &&
+                    hasImageFileItems(event.dataTransfer)
+                ) {
+                    event.preventDefault();
+                }
+            };
+            let current: HTMLElement | null = null;
+            const detach = () => {
+                current?.removeEventListener("paste", handle, true);
+                current?.removeEventListener("drop", handle, true);
+                current?.removeEventListener("dragover", allowDrop, true);
+            };
+            realm.pub(createRootEditorSubscription$, (editor) => {
+                const offRoot = editor.registerRootListener((root) => {
+                    detach();
+                    current = root;
+                    root?.addEventListener("paste", handle, true);
+                    root?.addEventListener("drop", handle, true);
+                    root?.addEventListener("dragover", allowDrop, true);
+                });
+                return () => {
+                    offRoot();
+                    detach();
+                };
+            });
+        },
+    })();
+}
+
 function buildPlugins(
     props: HagakiEditorRootProps,
     slots: ResolvedSlots,
+    pastePlugin: RealmPlugin,
 ): RealmPlugin[] {
     const plugins: RealmPlugin[] = [
         headingsPlugin(),
@@ -138,6 +259,7 @@ function buildPlugins(
         quotePlugin(),
         thematicBreakPlugin(),
         markdownShortcutPlugin(),
+        pastePlugin,
     ];
 
     if (props.onImageUpload || props.onImagePreview) {
@@ -209,6 +331,7 @@ export function HagakiEditorRoot(props: HagakiEditorRootProps) {
         children,
         plugins,
         className,
+        placeholder,
         contentEditableClassName,
         suppressHtmlProcessing = true,
         onError,
@@ -217,15 +340,19 @@ export function HagakiEditorRoot(props: HagakiEditorRootProps) {
         i18n,
     } = props;
 
-    const slots = plugins ? {} : resolveSlots(children);
-    const finalPlugins = plugins ?? buildPlugins(props, slots);
-    const finalTranslation = resolveTranslation(translation, i18n);
     // Carries the MDX image-flow insert handler down to the toolbar button
     // regardless of whether plugins were overridden.
     const imageComponentContext = useMemo(
         () => ({ onInsertImage, onError }),
         [onInsertImage, onError],
     );
+    const imageHandlers = useRef(imageComponentContext);
+    imageHandlers.current = imageComponentContext;
+
+    const slots = plugins ? {} : resolveSlots(children);
+    const finalPlugins =
+        plugins ?? buildPlugins(props, slots, imagePastePlugin(imageHandlers));
+    const finalTranslation = resolveTranslation(translation, i18n);
 
     return (
         <ImageComponentContext.Provider value={imageComponentContext}>
@@ -239,6 +366,7 @@ export function HagakiEditorRoot(props: HagakiEditorRootProps) {
                     finalPlugins.length > 0 ? finalPlugins : defaultPlugins()
                 }
                 className={className}
+                placeholder={placeholder}
                 contentEditableClassName={
                     slots.contentClassName ?? contentEditableClassName
                 }
