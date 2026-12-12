@@ -87,6 +87,13 @@ export interface WikiPostDetail extends WikiPost {
      * Trimmed and deduplicated; omitted (not `[]`) when empty.
      */
     editor?: string[];
+    /**
+     * Frontmatter keys hagaki has no field for (`tags`, `lang`, ...), in
+     * file order. `savePost` writes them back after the known keys; a key
+     * that collides with a known one is dropped. hagaki never interprets
+     * the values. Omitted when the frontmatter has no such keys.
+     */
+    extra?: Record<string, unknown>;
 }
 
 /**

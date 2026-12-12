@@ -278,7 +278,13 @@ frontmatter の `editor` (ユーザー ID の配列) は
 `WikiPostDetail.editor` として読み書きする。hagaki は値を正規化して運ぶだけで、
 編集権限として扱うかどうかは利用側が決める。同じ正規化は `parseEditorList` で使える。
 
-下書きと `editor` を含むフォーマットの詳細は [`sample/README.md`](./sample/README.md) を参照。
+hagaki が知らない frontmatter のキー (`tags`、`lang` など) は
+`WikiPostDetail.extra` に入り、`posts.save` で既知のキーの後ろに書き戻される
+(既知のキーとぶつかるものは捨てる。同じ絞り込みは `parseExtraFrontmatter`)。
+値の型は `unknown` なので、TanStack Start の server fn から `WikiPostDetail` を
+返す場合は、テンプレートの `getEditorPostFn` のように `extra` の型を絞る必要がある。
+
+下書き・`editor`・`extra` を含むフォーマットの詳細は [`sample/README.md`](./sample/README.md) を参照。
 
 ## CLI
 

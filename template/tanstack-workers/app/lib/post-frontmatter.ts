@@ -1,5 +1,5 @@
 import type { WikiPostDetail } from "@morinoparty/hagaki";
-import { toUrlSlug } from "@morinoparty/hagaki";
+import { parseExtraFrontmatter, toUrlSlug } from "@morinoparty/hagaki";
 import { v4 as uuidv4 } from "uuid";
 
 /**
@@ -50,5 +50,8 @@ export function postFrontmatter(post: WikiPostDetail) {
         ...(post.option && Object.keys(post.option).length > 0
             ? { option: post.option }
             : {}),
+        // Keep frontmatter keys hagaki has no field for, after the known
+        // ones (known keys are filtered out, so they win), matching savePost.
+        ...parseExtraFrontmatter(post.extra),
     };
 }

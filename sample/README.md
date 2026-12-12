@@ -46,6 +46,8 @@ YAML。js-yaml 3 の `safeDump` でシリアライズされる形（2スペー�
 
 \* `thumbnail` を書く場合は必須。
 
+表にないトップレベルのキーは[その他のキー（`extra`）](#その他のキーextra)として保持される。
+
 ### カテゴリ固有の値（`option`）
 
 記事が属するカテゴリが `option` で宣言したフィールドの値を、同じキーで
@@ -96,6 +98,29 @@ editor:
   編集できる」といった意味づけは利用側のアプリが決める。
 - 生成物には載らない（`info.json` / `article.json` の `editors` は git 履歴から
   畳んだ「実際に編集した人」で、別物）。
+
+### その他のキー（`extra`）
+
+上の表にないトップレベルのキー（`tags` / `lang` / `publishedAt` など）は、
+`parsePostMarkdown` が `WikiPostDetail.extra` にファイル内の順で入れ、
+`savePost` が既知のキーの後ろに同じ順で書き戻す。カテゴリを持たない
+ブログなど、`option` に収まらない値を持たせたいときに使う。
+
+```yaml
+title: …
+description: ""
+tags:
+    - minecraft
+lang: ja
+```
+
+- hagaki は値を運ぶだけで解釈・検証しない。
+- 既知のキーと同じ名前のキーが `extra` にあっても無視する（既知のキーが優先）。
+  同じ絞り込みは `parseExtraFrontmatter` で使える。
+- 値は js-yaml 3 で読み書きするので、元の表記がそのまま残るとは限らない。
+  たとえばクォートしない日付（`publishedAt: 2024-05-01`）は `Date` として読まれ、
+  `2024-05-01T00:00:00.000Z` として書き戻される。表記を残したい値はクォートする。
+- 生成物（`article.json` / `info.json`）には載らない。
 
 ### blurhash64
 

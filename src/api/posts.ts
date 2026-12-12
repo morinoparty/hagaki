@@ -1,6 +1,6 @@
 import type { Octokit } from "octokit";
 import type { Committer } from "../auth/index.js";
-import { parseEditorList } from "./content.js";
+import { parseEditorList, parseExtraFrontmatter } from "./content.js";
 import { stringifyFrontmatter } from "./frontmatter.js";
 import { bytesToBase64, type CommitFile, commitFiles } from "./tree-commit.js";
 import type { SaveResult, WikiPostDetail } from "./types.js";
@@ -67,6 +67,8 @@ export async function savePost(
             : {}),
         ...(form.draft ? { draft: true } : {}),
         ...(editor ? { editor } : {}),
+        // Unknown keys go last; known keys were filtered out so they win.
+        ...parseExtraFrontmatter(form.extra),
     });
 
     // Assets to add or remove alongside the post can only be expressed as a
