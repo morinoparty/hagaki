@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { parsePostMarkdown } from "./content.js";
+import { parseExtraFrontmatter, parsePostMarkdown } from "./content.js";
 import { parseFrontmatter, stringifyFrontmatter } from "./frontmatter.js";
 import { savePost } from "./posts.js";
 
@@ -96,5 +96,68 @@ describe("parseFrontmatter", () => {
         expect(() =>
             parseFrontmatter('---json\n{ "title": "x" }\n---\n'),
         ).toThrow(/unsupported fence/);
+    });
+});
+
+describe("extra frontmatter keys", () => {
+    const uuid = "0e95538c-f931-4616-8b39-88cb608c90b4";
+
+    it("round-trips unknown keys in order after the known ones", async () => {
+        const raw = [
+            "---",
+            "tags:",
+            "  - a",
+            "  - b",
+            "title: T",
+            "lang: ja",
+            "slug: s",
+            `uuid: ${uuid}`,
+            "category: c",
+            "description: ''",
+            "draft: true",
+            "cover:",
+            "  src: x.avif",
+            "publishedAt: 2024-05-01",
+            "---",
+            "body",
+            "",
+        ].join("\n");
+        expect(parsePostMarkdown(raw, uuid).extra).toEqual({
+            tags: ["a", "b"],
+            lang: "ja",
+            cover: { src: "x.avif" },
+            publishedAt: new Date("2024-05-01"),
+        });
+        expect(await savedMarkdown(raw, uuid)).toBe(
+            [
+                "---",
+                "title: T",
+                "slug: s",
+                `uuid: ${uuid}`,
+                "category: c",
+                "description: ''",
+                "draft: true",
+                "tags:",
+                "  - a",
+                "  - b",
+                "lang: ja",
+                "cover:",
+                "  src: x.avif",
+                // js-yaml loads a bare date as a Date and dumps it in full.
+                "publishedAt: 2024-05-01T00:00:00.000Z",
+                "---",
+                "body",
+                "",
+            ].join("\n"),
+        );
+    });
+
+    it("lets known keys win over colliding extra keys", () => {
+        expect(
+            parseExtraFrontmatter({ title: "x", draft: true, lang: "ja" }),
+        ).toEqual({ lang: "ja" });
+        expect(parseExtraFrontmatter({ title: "x" })).toBeUndefined();
+        // Lets callers remove a key with `{ ...extra, key: undefined }`.
+        expect(parseExtraFrontmatter({ tags: undefined })).toBeUndefined();
     });
 });

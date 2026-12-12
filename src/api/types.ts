@@ -87,6 +87,15 @@ export interface WikiPostDetail extends WikiPost {
      * Trimmed and deduplicated; omitted (not `[]`) when empty.
      */
     editor?: string[];
+    /**
+     * Frontmatter keys hagaki has no field for (`tags`, `lang`, ...), in
+     * file order. `savePost` writes them back after the known keys; a key
+     * that collides with a known one is dropped, and so is an `undefined`
+     * value. Integer-like keys (`2024`) do not keep their order: JavaScript
+     * moves them first, so they are written before `title`. hagaki never
+     * interprets the values. Omitted when the frontmatter has no such keys.
+     */
+    extra?: Record<string, unknown>;
 }
 
 /**

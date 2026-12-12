@@ -24,6 +24,20 @@ interface CommitPostInput {
     deletePaths?: string[];
 }
 
+/**
+ * What YAML frontmatter loads into (js-yaml safe schema), spelled out because
+ * TanStack's server-fn serializability check rejects
+ * `WikiPostDetail.extra`'s `unknown` values.
+ */
+type FrontmatterValue =
+    | string
+    | number
+    | boolean
+    | null
+    | Date
+    | FrontmatterValue[]
+    | { [key: string]: FrontmatterValue };
+
 /** Post and image ids become repo path segments — uuids only. */
 const UUID_REGEX = /^[a-f0-9-]{36}$/i;
 
@@ -77,7 +91,9 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
                   category: data.seed?.category ?? "",
               };
         return {
-            post,
+            post: post as WikiPostDetail & {
+                extra?: Record<string, FrontmatterValue>;
+            },
             categories: await client.categories.list(),
             cdnBaseUrl: getStringEnv(env, "HAGAKI_CDN_BASE_URL"),
         };
