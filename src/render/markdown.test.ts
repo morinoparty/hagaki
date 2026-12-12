@@ -1,0 +1,51 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vite-plus/test";
+import { markdownToReact } from "./markdown.js";
+
+const html = (source: string) => renderToStaticMarkup(markdownToReact(source));
+
+const IMAGE_ID = "0b5f3c1e-8a2d-4c6f-9e1a-2b3c4d5e6f70";
+
+describe("markdownToReact", () => {
+    it("maps <Image /> onto hagaki/react's Image", () => {
+        const out = html(
+            `<Image imageId="${IMAGE_ID}" width="1920" height="1080" alt="cat" />`,
+        );
+        expect(out).toContain(`/${IMAGE_ID}"`);
+        expect(out).toContain('alt="cat"');
+        expect(out).toContain("aspect-ratio:1920/1080");
+    });
+
+    it("drops <Image /> with an invalid imageId", () => {
+        expect(html('<Image imageId="../x" />')).not.toContain("<img");
+    });
+
+    it("renders admonitions as unstyled asides", () => {
+        expect(html(":::note\nhello **world**\n:::")).toBe(
+            '<aside data-admonition="note"><p>hello <strong>world</strong></p></aside>',
+        );
+    });
+
+    it("uses a custom admonition component", () => {
+        const out = renderToStaticMarkup(
+            markdownToReact(":::tip\nx\n:::", {
+                admonition: ({ kind }) => createElement("div", null, kind),
+            }),
+        );
+        expect(out).toBe("<div>tip</div>");
+    });
+
+    it("restores unknown directives and colon text literally", () => {
+        expect(html("参照:foo at 12:30")).toBe("<p>参照:foo at 12:30</p>");
+        expect(html(":::foo\nbar\n:::")).toBe("<p>:::foo\nbar\n:::</p>");
+    });
+
+    it("restores unknown JSX literally", () => {
+        expect(html("a <Foo bar /> b")).toBe("<p>a &lt;Foo bar /&gt; b</p>");
+    });
+
+    it("falls back to plain markdown when MDX fails to parse", () => {
+        expect(html("a < b {")).toBe("<p>a &lt; b {</p>");
+    });
+});

@@ -5,6 +5,7 @@ export default defineConfig([
         entry: {
             index: "src/index.ts",
             react: "src/react.ts",
+            "react/mdx": "src/react-mdx.ts",
             editor: "src/editor.ts",
             image: "src/image.ts",
             markdown: "src/markdown.ts",

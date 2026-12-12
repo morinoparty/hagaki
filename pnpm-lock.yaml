@@ -233,6 +233,18 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+      rehype-react:
+        specifier: ^8.0.0
+        version: 8.0.0(supports-color@10.2.2)
+      remark-directive:
+        specifier: ^4.0.0
+        version: 4.0.0(supports-color@10.2.2)
+      remark-gfm:
+        specifier: ^4.0.1
+        version: 4.0.1(supports-color@10.2.2)
+      remark-rehype:
+        specifier: ^11.1.2
+        version: 11.1.2
       tsdown:
         specifier: ^0.23.7
         version: 0.23.8(tsrs@7.1.0-beta.tsrs7)(tsx@4.23.15)(typescript@7.0.2)

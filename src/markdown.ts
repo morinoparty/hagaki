@@ -2,8 +2,7 @@
  * `hagaki/markdown` — the `<Image />` MDX component vocabulary and its
  * editing-time helpers.
  *
- * hagaki deliberately does NOT render markdown to HTML/React — that is the
- * consumer's job (remark/rehype, MDX, …). What lives here:
+ * Rendering a body to React lives in `hagaki/react/mdx`. What lives here:
  *
  *   - `imageComponentMarkdown` / `extractImageComponentIds` /
  *     `parseImageComponentAttributes`: build and scan the

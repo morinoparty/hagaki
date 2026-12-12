@@ -54,6 +54,7 @@ client の読み取り先は「配信済み (CDN)」と「リポジトリ (GitHu
 | ------------------------- | ----------------------------- | ------------------------------------ |
 | `hagaki`                  | `src/index.ts`                | どこでも                             |
 | `hagaki/react`            | `src/react.ts`                | どこでも (SSR 可、エディタなし)      |
+| `hagaki/react/mdx`        | `src/react-mdx.ts`            | どこでも (SSR 可、eval なし)         |
 | `hagaki/editor`           | `src/editor.ts`               | ブラウザ                             |
 | `hagaki/image`            | `src/image.ts`                | エンコードはブラウザ、検証はどこでも |
 | `hagaki/markdown`         | `src/markdown.ts`             | どこでも                             |
