@@ -226,6 +226,7 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
 | `posts.isSlugTaken(slug, options?)`      | CDN    | `slug-index.json` で `exceptUuid` 以外の公開記事が slug を持つか。下書きと未デプロイのコミットは見えない      |
 | `posts.existsInRepo(uuid)`               | GitHub | 記事本体があるか                                                                                              |
 | `posts.listUuidsInRepo()`                | GitHub | 下書きを含む全記事の uuid                                                                                     |
+| `posts.listDrafts(options?)`             | 両方   | 下書き (`draft: true`) を `title`、`slug` の順に並べて返す。CDN にない記事だけを同時実行数を絞って読む        |
 | `posts.repoPaths(uuid)`                  | GitHub | 記事ディレクトリ配下の全パス (削除時に `deletePaths` へ渡す)                                                  |
 | `posts.history(uuid, { perPage, page })` | GitHub | `index.mdx` に触れたコミット (新しい順)。`page` で古いページを読む                                            |
 | `posts.firstCommit(uuid)`                | GitHub | `index.mdx` に触れた最古のコミット (= 作成したコミット)。履歴の長さによらず最大 2 リクエスト。無ければ `null` |
@@ -303,6 +304,24 @@ const { post, isNew, sha } = await hagaki.posts.getForEdit({
 manifest や slug-index に載らず、`hagaki/content-worker` が `article/<uuid>/`
 配下への直接アクセスを 404 にするので、リポジトリ経由
 (`posts.getFromRepo` / `posts.listUuidsInRepo`) でしか読めない。
+
+下書きの一覧は `posts.listDrafts` で取る。`posts.list()` の uuid を
+`publishedUuids` に渡すと、それ以外の記事だけをリポジトリから読む
+(同時実行数は `concurrency`、既定 6)。CDN が読めなかったときは
+`cdnLoaded: false` を渡す (`publishedUuids` を省略した場合も同じ)。
+全記事が候補になるので、読むのは先頭の `limit` 件 (既定 40) までに絞る。
+Workers の subrequest 上限と GitHub の rate limit を超えないためで、
+この場合は下書きが欠けることがある。
+
+```ts
+let publishedUuids: Set<string> | undefined;
+try {
+    publishedUuids = new Set((await hagaki.posts.list()).map((p) => p.uuid));
+} catch {
+    // CDN が落ちていても、下書きは上限つきで読む
+}
+const drafts = await hagaki.posts.listDrafts({ publishedUuids });
+```
 
 frontmatter の `editor` (ユーザー ID の配列) は
 `WikiPostDetail.editor` として読み書きする。hagaki は値を正規化して運ぶだけで、
