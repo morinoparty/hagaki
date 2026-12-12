@@ -13,6 +13,7 @@ export type {
     RepoEntry,
     RepoFile,
 } from "./api/files.js";
+export { stringifyFrontmatter } from "./api/frontmatter.js";
 export type { SavePostOptions } from "./api/posts.js";
 export { toUrlSlug } from "./api/slug.js";
 export type {

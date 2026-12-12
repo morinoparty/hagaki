@@ -1,4 +1,4 @@
-import matter from "gray-matter";
+import { parseFrontmatter } from "./frontmatter.js";
 import { safeDecode, toUrlSlug } from "./slug.js";
 import type {
     GetAllPostsOptions,
@@ -190,7 +190,7 @@ export function parsePostMarkdown(
     uuid: string,
     generated?: { created?: string | null; updated?: string | null },
 ): WikiPostDetail {
-    const { data, content } = matter(markdown);
+    const { data, content } = parseFrontmatter(markdown);
     const option = parseOptionValues(data.option);
     const editor = parseEditorList(data.editor);
     return {

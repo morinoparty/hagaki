@@ -1,4 +1,8 @@
-import { toUrlSlug, type WikiPostDetail } from "@morinoparty/hagaki";
+import {
+    stringifyFrontmatter,
+    toUrlSlug,
+    type WikiPostDetail,
+} from "@morinoparty/hagaki";
 import { validateAvifUpload } from "@morinoparty/hagaki/image";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSession } from "./auth-server";
@@ -155,9 +159,8 @@ export const commitPostFn = createServerFn({ method: "POST" })
             }
         }
 
-        const { default: matter } = await import("gray-matter");
         const postPath = `${articleDir}/index.mdx`;
-        const markdown = matter.stringify(
+        const markdown = stringifyFrontmatter(
             data.post.body || "",
             postFrontmatter(data.post),
         );

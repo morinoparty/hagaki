@@ -44,7 +44,7 @@ client の読み取り先は「配信済み (CDN)」と「リポジトリ (GitHu
 - Octokit (GitHub API)
 - React / `@mdxeditor/editor` / lexical (エディタ。いずれも optional な peerDependencies)
 - `@jsquash/avif` / blurhash (画像のエンコードとプレースホルダ)
-- unified / remark-parse / remark-mdx / gray-matter (マークダウンと frontmatter の解析)
+- unified / remark-parse / remark-mdx / js-yaml (マークダウンと frontmatter の解析)
 - Hono (配信 worker)
 - pnpm 12 (`packageManager`) / Node.js 26.12 以上 (`.node-version`, `engines`)
 

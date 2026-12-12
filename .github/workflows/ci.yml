@@ -26,3 +26,5 @@ jobs:
             - run: pnpm run check:ci
             - run: pnpm test
             - run: pnpm run build
+            # Vitest のCJS interop では見逃す、素の Node ESM での読み込み失敗を検出する
+            - run: node dist/cli.js --help && node -e 'import("./dist/index.js")'

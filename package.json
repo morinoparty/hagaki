@@ -71,8 +71,8 @@
     "dependencies": {
         "@jsquash/avif": "^2.1.1",
         "blurhash": "^2.0.5",
-        "gray-matter": "^4.0.3",
         "hono": "^4.13.20",
+        "js-yaml": "^3.15.3",
         "octokit": "^5.0.5",
         "remark-mdx": "^3.1.1",
         "remark-parse": "^11.0.0",
@@ -123,6 +123,7 @@
         "@biomejs/biome": "2.6.10",
         "@mdxeditor/editor": "^4.5.0",
         "@mdxeditor/gurx": "^1.2.4",
+        "@types/js-yaml": "^3.12.10",
         "@types/node": "^26.6.6",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",

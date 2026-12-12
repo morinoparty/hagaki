@@ -1,7 +1,7 @@
-import matter from "gray-matter";
 import type { Octokit } from "octokit";
 import type { Committer } from "../auth/index.js";
 import { parseEditorList } from "./content.js";
+import { stringifyFrontmatter } from "./frontmatter.js";
 import { bytesToBase64, type CommitFile, commitFiles } from "./tree-commit.js";
 import type { SaveResult, WikiPostDetail } from "./types.js";
 
@@ -51,7 +51,7 @@ export async function savePost(
 
     // Normalized the same way as on read, so the stored list stays clean.
     const editor = parseEditorList(form.editor);
-    const content = matter.stringify(form.body || "", {
+    const content = stringifyFrontmatter(form.body || "", {
         title: form.title,
         slug: form.slug,
         uuid: form.uuid,
