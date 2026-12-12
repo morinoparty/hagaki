@@ -10,6 +10,7 @@ import {
     listPosts,
     parsePostMarkdown,
 } from "./content.js";
+import { getPostForEdit, type PostForEdit, type PostRef } from "./edit.js";
 import {
     fileExists,
     getBinaryFile,
@@ -69,6 +70,23 @@ export interface HagakiClient {
             uuid: string,
             options?: { ref?: string },
         ): Promise<WikiPostDetail | null>;
+        /**
+         * Everything an editor loader needs: the repository copy of the post
+         * with the CDN's `created` / `updated`, or an empty post with a
+         * freshly minted uuid when the repository has none. An invalid
+         * `uuid` is ignored. See {@link PostForEdit}.
+         */
+        getForEdit(ref: PostRef): Promise<PostForEdit>;
+        /**
+         * Whether a published post other than `exceptUuid` owns `slug` in
+         * `slug-index.json`. Only deployed, published posts are in the index:
+         * drafts and commits not deployed yet are not seen, so
+         * `hagaki generate` stays the backstop for duplicates.
+         */
+        isSlugTaken(
+            slug: string,
+            options?: { exceptUuid?: string },
+        ): Promise<boolean>;
         /** Whether the post's `index.mdx` exists in the repository. */
         existsInRepo(uuid: string): Promise<boolean>;
         /**
@@ -196,6 +214,26 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
                     options?.ref,
                 );
                 return file ? parsePostMarkdown(file.text, uuid) : null;
+            },
+            async getForEdit(ref) {
+                return getPostForEdit(
+                    {
+                        content: { config: requireContent(), fetchImpl },
+                        files: await filesDeps(),
+                        contentPath,
+                    },
+                    ref,
+                );
+            },
+            async isSlugTaken(slug, options) {
+                const owner = await findUuidBySlug(
+                    { config: requireContent(), fetchImpl },
+                    slug,
+                );
+                return (
+                    owner !== null &&
+                    owner !== options?.exceptUuid?.toLowerCase()
+                );
             },
             async existsInRepo(uuid) {
                 return fileExists(await filesDeps(), postPath(uuid));

@@ -222,6 +222,8 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
 | `posts.getBySlug(slug)`                  | CDN    | `slug-index.json` で uuid を引き、本文と `info.json` を返す                                                   |
 | `posts.getByUuid(uuid)`                  | CDN    | 同上 (uuid を直接指定)                                                                                        |
 | `posts.getFromRepo(uuid, { ref })`       | GitHub | リポジトリ上の `index.mdx`。`ref` で過去のリビジョン                                                          |
+| `posts.getForEdit({ slug, uuid })`       | 両方   | エディタの loader 用。リポジトリの本文 + CDN の日付と `sha`、無ければ uuid を振った空の記事 (`isNew`)         |
+| `posts.isSlugTaken(slug, options?)`      | CDN    | `slug-index.json` で `exceptUuid` 以外の公開記事が slug を持つか。下書きと未デプロイのコミットは見えない      |
 | `posts.existsInRepo(uuid)`               | GitHub | 記事本体があるか                                                                                              |
 | `posts.listUuidsInRepo()`                | GitHub | 下書きを含む全記事の uuid                                                                                     |
 | `posts.repoPaths(uuid)`                  | GitHub | 記事ディレクトリ配下の全パス (削除時に `deletePaths` へ渡す)                                                  |
@@ -280,6 +282,21 @@ const userId = userIdFromSession(session);
 const creator = (await hagaki.posts.firstCommit(uuid))?.userId ?? null;
 const mayEdit =
     userId !== null && (post.editor?.includes(userId) || creator === userId);
+```
+
+エディタの loader は `posts.getForEdit({ slug, uuid })` 1 回で足りる。CDN は slug → uuid と
+`created` / `updated` にだけ使い、本文と frontmatter はリポジトリから読む (CDN はコミットより遅れ、
+下書きも配信しないので、CDN の古い本文を保存すると新しいコミットを上書きしてしまう)。
+リポジトリに無ければ `crypto.randomUUID()` で uuid を振った空の記事 (`createEmptyPost`) を
+`isNew: true` で返す。`uuid` は URL の `?uuid=` から来るので、UUID の形でなければ無視する。
+保存後・デプロイ前の記事や下書きは slug では見つからないので、最初の保存後に `?uuid=` を
+URL に残して渡す。`sha` はリポジトリの `index.mdx` の blob sha (新しい記事は `null`)。
+
+```ts
+const { post, isNew, sha } = await hagaki.posts.getForEdit({
+    slug: params.slug,
+    uuid: search.uuid,
+});
 ```
 
 下書きはコンテンツフォーマットの一部 (frontmatter の `draft: true`)。

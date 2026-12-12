@@ -1,11 +1,9 @@
 import {
     decodeImages,
     type EncodedImage,
-    isUuid,
     type WikiPostDetail,
 } from "@morinoparty/hagaki";
 import { createServerFn } from "@tanstack/react-start";
-import { v4 as uuidv4 } from "uuid";
 import { requireSession } from "./auth-server";
 import { resolveCommitter } from "./committer";
 import { getHagakiClient } from "./hagaki";
@@ -41,9 +39,8 @@ interface GetEditorPostInput {
     /** Seed values for a brand-new post (from the `/posts/new` form). */
     seed?: { title?: string; category?: string };
     /**
-     * uuid carried back in the URL after the first save. Reused for a
-     * not-yet-in-manifest post so a reload doesn't mint a fresh uuid and
-     * create a duplicate `content/article/<uuid>/` for the same slug.
+     * uuid carried back in the URL after the first save, so a reload before
+     * the CDN catches up (or of a draft) still finds the post in the repo.
      */
     knownUuid?: string;
 }
@@ -56,35 +53,19 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
         await requireSession();
         const { env } = await import("cloudflare:workers");
         const client = await getHagakiClient();
-        // A non-uuid `?uuid=` search param must not leak into repo paths —
-        // drop it and let emptyPost mint a fresh one instead.
-        const knownUuid =
-            data.knownUuid && isUuid(data.knownUuid)
-                ? data.knownUuid
-                : undefined;
-        // The CDN is only used to map slug → uuid and for the generated
-        // `created` / `updated`. It lags behind commits (content deploy) and
-        // never serves drafts, so the body and frontmatter come from the repo
-        // — otherwise a reload right after a save would load a stale body and
-        // the next save would overwrite the newer commit.
-        const cdn = knownUuid
-            ? await client.posts.getByUuid(knownUuid)
-            : await client.posts.getBySlug(data.slug);
-        const uuid = knownUuid ?? cdn?.uuid;
-        const fromRepo = uuid ? await client.posts.getFromRepo(uuid) : null;
-        // getFromRepo leaves `created` / `updated` null (they live in the
-        // generated info.json), so fill them from the CDN copy if any.
-        const post: WikiPostDetail = fromRepo
+        // Repo body + CDN dates, or an empty post with a minted uuid. An
+        // invalid `?uuid=` is ignored by getForEdit.
+        const { post: loaded, isNew } = await client.posts.getForEdit({
+            slug: data.slug,
+            uuid: data.knownUuid,
+        });
+        const post: WikiPostDetail = isNew
             ? {
-                  ...fromRepo,
-                  created: cdn?.created ?? fromRepo.created,
-                  updated: cdn?.updated ?? fromRepo.updated,
-              }
-            : {
-                  ...emptyPost(data.slug, knownUuid),
+                  ...loaded,
                   title: data.seed?.title ?? "",
                   category: data.seed?.category ?? "",
-              };
+              }
+            : loaded;
         return {
             post: post as WikiPostDetail & {
                 extra?: Record<string, FrontmatterValue>;
@@ -95,28 +76,6 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
             imageUrlPrefix: client.posts.imagePaths(post.uuid).urlPrefix,
         };
     });
-
-/**
- * A brand-new post gets its uuid minted up front (in the loader) rather than
- * at save time. `knownUuid` lets a reload reuse the uuid carried in the URL
- * (`?uuid=`) so saving twice — once before the CDN manifest catches up — still
- * targets the same `content/article/<uuid>/index.mdx` instead of creating a
- * duplicate directory for the same slug.
- */
-function emptyPost(slug: string, knownUuid?: string): WikiPostDetail {
-    return {
-        title: "",
-        slug,
-        uuid: knownUuid || uuidv4(),
-        description: "",
-        category: "",
-        thumbnail: null,
-        // Derived by the content pipeline (git history) — never authored.
-        created: null,
-        updated: null,
-        body: "",
-    };
-}
 
 /**
  * Atomic save: the post, its new images and the images it no longer uses

@@ -100,7 +100,7 @@ function EditPostPage() {
         setSaving(true);
         setStatusMsg(null);
         try {
-            // uuid is minted in the loader (emptyPost) so it stays stable for
+            // uuid is minted in the loader (getForEdit) so it stays stable for
             // the whole session — a retried save hits the same article dir.
             const { uuid, body } = post;
             const images = await collectNewImages(body, committedBody);

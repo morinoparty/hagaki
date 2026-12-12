@@ -351,9 +351,6 @@ importers:
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0
-      uuid:
-        specifier: ^14.0.3
-        version: 14.0.3
     devDependencies:
       '@biomejs/biome':
         specifier: 2.6.10
