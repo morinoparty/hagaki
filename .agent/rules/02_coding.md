@@ -23,7 +23,7 @@
 - フォーマットと lint は Biome に従います (インデントはスペース 4、1 行 80 文字、ダブルクォート)。`console.log` は禁止で、`console.warn` / `console.error` / `console.info` のみ使えます。
 - 相対 import には `.js` 拡張子を付けてください (例: `import { createHagakiClient } from "./api/client.js";`)。
 - パッケージマネージャーは pnpm を使ってください。npm / npx は使わず、`pnpm exec` / `pnpm dlx` を使ってください。
-- コードを書いた後は、`pnpm run typecheck && pnpm run check:ci && pnpm run build` を実行して、型チェック・Biome のチェック・ビルドが通ることを確認してください (CI の `.github/workflows/ci.yml` と同じ内容です)。
+- コードを書いた後は、`pnpm run typecheck && pnpm run check:ci && pnpm test && pnpm run build` を実行して、型チェック・Biome のチェック・ビルドが通ることを確認してください (CI の `.github/workflows/ci.yml` と同じ内容です)。
     - Biome の指摘を自動で直す場合は `pnpm run check` (書き込みあり) を使ってください。
 
 ## 補足
