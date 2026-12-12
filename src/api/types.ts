@@ -1,11 +1,11 @@
-export interface WikiThumbnail {
+export interface Thumbnail {
     /** Image uuid — the file lives at `article/<uuid>/assets/<imageId>.avif`. */
     imageId: string;
     /** Base64-encoded blurhash (the stored `blurhash64` form). */
     blurhash64: string;
 }
 
-export interface WikiHistoryEntry {
+export interface HistoryEntry {
     date: string;
     /**
      * Auth user id of whoever made the edit (the id the app embedded in the
@@ -20,7 +20,10 @@ export interface WikiHistoryEntry {
     commit?: string;
 }
 
-/** Frontmatter `modified` entry — pre-git history imported from a previous system. */
+/**
+ * Frontmatter `modified` entry — migration only: pre-git history imported
+ * from a previous system.
+ */
 export interface ImportedEdit {
     date: string;
     /** Auth user id of the editor, in the same id space as git history. */
@@ -29,14 +32,14 @@ export interface ImportedEdit {
 
 /**
  * What a post filled in for the option fields its category declares, keyed by
- * the same keys as {@link WikiCategory.option}. Stored under `option:` in the
+ * the same keys as {@link Category.option}. Stored under `option:` in the
  * frontmatter, so a category can declare new fields without colliding with the
  * post's own keys. An `"enum"` field holds the chosen
  * {@link CategoryOptionEnumValue.id}.
  */
 export type PostOptionValues = Record<string, string | number | boolean>;
 
-export interface WikiPost {
+export interface Post {
     title: string;
     slug: string;
     /**
@@ -46,9 +49,14 @@ export interface WikiPost {
      * lifetime; `uuid` never does.
      */
     uuid: string;
-    description: string;
-    category: string;
-    thumbnail: WikiThumbnail | null;
+    /** Omitted from the frontmatter by `savePost` when empty. */
+    description?: string;
+    /**
+     * Slug of the post's category (`categories/<slug>.json`). Optional so a
+     * blog without categories writes none; `savePost` omits it when empty.
+     */
+    category?: string;
+    thumbnail: Thumbnail | null;
     /**
      * Derived by the content pipeline (`info.json` / manifest) from the
      * imported history + git commits; `null` when not generated yet.
@@ -62,12 +70,12 @@ export interface WikiPost {
     option?: PostOptionValues;
 }
 
-export interface WikiPostDetail extends WikiPost {
+export interface PostDetail extends Post {
     body: string;
     /**
-     * Supplementary pre-git edit history (see the content format's
-     * `modified`). Git commits are the primary history; this only carries
-     * what happened before the migration. Omitted on new posts.
+     * Migration only: edit history imported from a pre-git system (see the
+     * content format's `modified`). Git commits are the primary history;
+     * posts that were never migrated omit it.
      */
     modified?: ImportedEdit[];
     /**
@@ -103,7 +111,7 @@ export interface WikiPostDetail extends WikiPost {
  * by the generate step.
  */
 export interface EditorSummary {
-    /** Auth user id (see {@link WikiHistoryEntry.userId}). */
+    /** Auth user id (see {@link HistoryEntry.userId}). */
     userId: string;
     /** Number of edits this user made to the article. */
     edits: number;
@@ -116,13 +124,13 @@ export interface EditorSummary {
  * `history` so "articles edited by user X" doesn't require fetching every
  * article's `info.json`.
  */
-export interface ArticleSummary extends WikiPost {
+export interface ArticleSummary extends Post {
     editors: EditorSummary[];
 }
 
 /** Shape of a generated `article/<uuid>/info.json`. */
-export interface ArticleInfo extends WikiPost {
-    history: WikiHistoryEntry[];
+export interface ArticleInfo extends Post {
+    history: HistoryEntry[];
 }
 
 export interface GetAllPostsOptions {
@@ -179,7 +187,7 @@ export interface CategoryOptionField {
     default?: string | number | boolean;
 }
 
-export interface WikiCategory {
+export interface Category {
     title: string;
     slug: string;
     body: string;
@@ -201,3 +209,14 @@ export interface CommitWithChecks {
     commit: unknown;
     checks: unknown;
 }
+
+/** @deprecated use {@link Post} */
+export type WikiPost = Post;
+/** @deprecated use {@link PostDetail} */
+export type WikiPostDetail = PostDetail;
+/** @deprecated use {@link Category} */
+export type WikiCategory = Category;
+/** @deprecated use {@link Thumbnail} */
+export type WikiThumbnail = Thumbnail;
+/** @deprecated use {@link HistoryEntry} */
+export type WikiHistoryEntry = HistoryEntry;

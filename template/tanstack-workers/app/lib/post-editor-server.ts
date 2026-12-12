@@ -1,7 +1,7 @@
 import {
     decodeImages,
     type EncodedImage,
-    type WikiPostDetail,
+    type PostDetail,
 } from "@morinoparty/hagaki";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSession } from "./auth-server";
@@ -10,7 +10,7 @@ import { getHagakiClient } from "./hagaki";
 import { getStringEnv } from "./server-env";
 
 interface CommitPostInput {
-    post: WikiPostDetail;
+    post: PostDetail;
     /**
      * Images referenced by the body that are not committed yet — the AVIF
      * bytes the editor kept in memory, base64-encoded for the JSON payload.
@@ -23,7 +23,7 @@ interface CommitPostInput {
 /**
  * What YAML frontmatter loads into (js-yaml safe schema), spelled out because
  * TanStack's server-fn serializability check rejects
- * `WikiPostDetail.extra`'s `unknown` values.
+ * `PostDetail.extra`'s `unknown` values.
  */
 type FrontmatterValue =
     | string
@@ -59,7 +59,7 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
             slug: data.slug,
             uuid: data.knownUuid,
         });
-        const post: WikiPostDetail = isNew
+        const post: PostDetail = isNew
             ? {
                   ...loaded,
                   title: data.seed?.title ?? "",
@@ -67,7 +67,7 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
               }
             : loaded;
         return {
-            post: post as WikiPostDetail & {
+            post: post as PostDetail & {
                 extra?: Record<string, FrontmatterValue>;
             },
             categories: await client.categories.list(),

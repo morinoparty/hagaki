@@ -13,7 +13,7 @@ import { toUrlSlug } from "../api/slug.js";
 import type {
     ArticleInfo,
     ArticleSummary,
-    WikiHistoryEntry,
+    HistoryEntry,
 } from "../api/types.js";
 import { userIdFromCommitterName } from "../auth/index.js";
 
@@ -32,10 +32,10 @@ async function writeJson(filePath: string, value: unknown) {
  * Git commits are the primary history; these entries only cover what happened
  * before the migration.
  */
-function importedHistory(data: Record<string, unknown>): WikiHistoryEntry[] {
+function importedHistory(data: Record<string, unknown>): HistoryEntry[] {
     const modified = data.modified;
     if (!Array.isArray(modified)) return [];
-    const entries: WikiHistoryEntry[] = [];
+    const entries: HistoryEntry[] = [];
     for (const raw of modified) {
         if (typeof raw !== "object" || raw === null) continue;
         const entry = raw as { date?: unknown; userId?: unknown };
@@ -59,7 +59,7 @@ function importedHistory(data: Record<string, unknown>): WikiHistoryEntry[] {
 async function gitHistory(
     contentDir: string,
     articleDirName: string,
-): Promise<WikiHistoryEntry[]> {
+): Promise<HistoryEntry[]> {
     try {
         const { stdout } = await execFileAsync(
             "git",
@@ -152,8 +152,14 @@ async function generateArticleLists(contentDir: string) {
             // Always the directory name, so slug-index and article.json point
             // at the directory the worker actually serves.
             uuid: entry.name,
-            category: (data.category as string | undefined) ?? "",
-            description: (data.description as string | undefined) ?? "",
+            // Passed through only when the frontmatter has the key, so a
+            // blog without categories gets none and `''` stays `''`.
+            ...(data.category != null
+                ? { category: data.category as string }
+                : {}),
+            ...(data.description != null
+                ? { description: data.description as string }
+                : {}),
             thumbnail: parseThumbnail(data.thumbnail),
             ...(option ? { option } : {}),
             created: history[0]?.date ?? null,
@@ -184,15 +190,26 @@ async function generateArticleLists(contentDir: string) {
     );
 }
 
+/**
+ * Concatenate `categories/*.json` into `categories.json`. Content without
+ * categories (no directory, or no `.json` in it) gets no manifest at all;
+ * `categories.list()` reads the resulting 404 as `[]`.
+ */
 async function generateCategoriesList(contentDir: string) {
     const categoriesDir = path.join(contentDir, "categories");
-    await ensureDir(categoriesDir);
-    const files = await fs.readdir(categoriesDir);
+    const files = await fs.readdir(categoriesDir).catch((e: unknown) => {
+        if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+        throw e;
+    });
     const categories: Array<Record<string, unknown>> = [];
     for (const file of files) {
         if (!file.endsWith(".json")) continue;
         const raw = await fs.readFile(path.join(categoriesDir, file), "utf-8");
         categories.push(JSON.parse(raw));
+    }
+    if (categories.length === 0) {
+        console.info("categories.json: skipped (no categories)");
+        return;
     }
     await writeJson(path.join(contentDir, "categories.json"), categories);
     console.info(`categories.json: ${categories.length} categories`);

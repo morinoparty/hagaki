@@ -1,13 +1,13 @@
 import { parseFrontmatter } from "./frontmatter.js";
 import { safeDecode, toUrlSlug } from "./slug.js";
 import type {
+    ArticleSummary,
+    Category,
     GetAllPostsOptions,
     ImportedEdit,
+    PostDetail,
     PostOptionValues,
-    WikiCategory,
-    WikiPost,
-    WikiPostDetail,
-    WikiThumbnail,
+    Thumbnail,
 } from "./types.js";
 
 export interface ContentConfig {
@@ -63,7 +63,7 @@ function postInfoByUuidPath(c: ContentConfig, uuid: string): string {
     return `/article/${encodeURIComponent(uuid)}/info.json`;
 }
 
-export function parseThumbnail(value: unknown): WikiThumbnail | null {
+export function parseThumbnail(value: unknown): Thumbnail | null {
     if (typeof value !== "object" || value === null) return null;
     const { imageId, blurhash64 } = value as {
         imageId?: unknown;
@@ -189,11 +189,11 @@ export function parseExtraFrontmatter(
 export async function listPosts(
     deps: ContentFetcherDeps,
     options?: GetAllPostsOptions,
-): Promise<WikiPost[]> {
+): Promise<ArticleSummary[]> {
     const url = joinUrl(deps.config.cdnBaseUrl, postsPath(deps.config));
     const res = await deps.fetchImpl(url);
     if (!res.ok) throw new Error(`Failed to fetch posts: ${res.status}`);
-    const posts = (await res.json()) as WikiPost[];
+    const posts = (await res.json()) as ArticleSummary[];
 
     if (options?.sortBy) {
         const { sortBy, order = "desc" } = options;
@@ -229,7 +229,7 @@ export function parsePostMarkdown(
     markdown: string,
     uuid: string,
     generated?: { created?: string | null; updated?: string | null },
-): WikiPostDetail {
+): PostDetail {
     const { data, content } = parseFrontmatter(markdown);
     const option = parseOptionValues(data.option);
     const editor = parseEditorList(data.editor);
@@ -258,7 +258,7 @@ export function parsePostMarkdown(
 export async function getPostByUuid(
     deps: ContentFetcherDeps,
     uuid: string,
-): Promise<WikiPostDetail | null> {
+): Promise<PostDetail | null> {
     const { config, fetchImpl } = deps;
     const [postRes, infoRes] = await Promise.all([
         fetchImpl(joinUrl(config.cdnBaseUrl, postByUuidPath(config, uuid))),
@@ -293,7 +293,7 @@ export async function getPostByUuid(
 export async function getPostBySlug(
     deps: ContentFetcherDeps,
     slug: string,
-): Promise<WikiPostDetail | null> {
+): Promise<PostDetail | null> {
     const uuid = await findUuidBySlug(deps, slug);
     return uuid ? getPostByUuid(deps, uuid) : null;
 }
@@ -323,13 +323,18 @@ export async function findUuidBySlug(
     return match?.uuid ?? null;
 }
 
+/**
+ * Every category, sorted by slug. A missing manifest (404) means the content
+ * has no categories, so it yields `[]`; other failures still throw.
+ */
 export async function listCategories(
     deps: ContentFetcherDeps,
-): Promise<WikiCategory[]> {
+): Promise<Category[]> {
     const url = joinUrl(deps.config.cdnBaseUrl, categoriesPath(deps.config));
     const res = await deps.fetchImpl(url);
+    if (res.status === 404) return [];
     if (!res.ok) throw new Error(`Failed to fetch categories: ${res.status}`);
-    const categories = (await res.json()) as WikiCategory[];
+    const categories = (await res.json()) as Category[];
     categories.sort((a, b) => a.slug.localeCompare(b.slug));
     return categories;
 }

@@ -1,4 +1,4 @@
-import type { WikiCategory } from "@morinoparty/hagaki";
+import type { Category } from "@morinoparty/hagaki";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSession } from "./auth-server";
 import { resolveCommitter } from "./committer";
@@ -19,7 +19,7 @@ export const getCategoryFn = createServerFn({ method: "GET" })
 const SLUG_RE = /^[a-z0-9-]+$/;
 
 export const commitCategoryFn = createServerFn({ method: "POST" })
-    .validator((category: WikiCategory) => category)
+    .validator((category: Category) => category)
     .handler(async ({ data }) => {
         // server fn は直接叩ける RPC なので、書き込みはここで認証する
         // (commitPostFn と同じ)。一覧・取得の server fn は公開のまま。

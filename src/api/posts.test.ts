@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { decodeImages, type SavePostOptions, savePost } from "./posts.js";
-import type { WikiPostDetail } from "./types.js";
+import type { PostDetail } from "./types.js";
 
 const uuid = "0e95538c-f931-4616-8b39-88cb608c90b4";
 const imageId = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b";
@@ -19,7 +19,7 @@ const avif = new Uint8Array([
     0,
 ]);
 
-const post: WikiPostDetail = {
+const post: PostDetail = {
     title: "T",
     slug: "Hello World",
     uuid,
@@ -37,7 +37,7 @@ let calls: string[] = [];
 /** Run `savePost` against a fake octokit that records the tree commit. */
 async function save(
     options?: SavePostOptions,
-    form: WikiPostDetail = post,
+    form: PostDetail = post,
     findSlugOwner?: (slug: string) => Promise<string | null>,
 ) {
     calls = [];
@@ -173,15 +173,19 @@ describe("savePost save boundary", () => {
                 },
             },
         };
-        await savePost(
-            {
-                octokit: octokit as never,
-                repo: { owner: "o", repo: "r", branch: "b", contentPath: "c" },
-            },
-            { ...post, slug: " あ  B " },
-        );
+        const deps = {
+            octokit: octokit as never,
+            repo: { owner: "o", repo: "r", branch: "b", contentPath: "c" },
+        };
+        await savePost(deps, { ...post, slug: " あ  B " });
         expect(markdown).toContain("slug: '%E3%81%82-b'");
         expect(markdown).toContain("category: Some Category");
+        // An empty description is omitted, not written as `''`.
+        expect(markdown).not.toContain("description");
+
+        // A post without a category (e.g. a blog) writes no `category` key.
+        await savePost(deps, { ...post, slug: "あ b", category: "" });
+        expect(markdown).not.toContain("category");
     });
 
     it("refuses a slug another published post owns", async () => {

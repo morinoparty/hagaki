@@ -12,7 +12,7 @@ describe("markdownToReact", () => {
         const out = html(
             `<Image imageId="${IMAGE_ID}" width="1920" height="1080" alt="cat" />`,
         );
-        expect(out).toContain(`/${IMAGE_ID}"`);
+        expect(out).toContain(`/assets/${IMAGE_ID}.avif"`);
         expect(out).toContain('alt="cat"');
         expect(out).toContain("aspect-ratio:1920/1080");
     });
@@ -51,7 +51,7 @@ describe("markdownToReact", () => {
 
     it("keeps <Image /> in the plain-markdown fallback", () => {
         const out = html(`<Image imageId="${IMAGE_ID}" />\n\nprice {50`);
-        expect(out).toContain(`/${IMAGE_ID}"`);
+        expect(out).toContain(`/assets/${IMAGE_ID}.avif"`);
         expect(out).toContain("<p>price {50</p>");
     });
 

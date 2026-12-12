@@ -17,6 +17,7 @@ export type {
     HagakiImageUrlResolver,
 } from "./render/Image.js";
 export {
+    apiImageUrl,
     defaultImageUrl,
     HagakiImageConfig,
     Image,

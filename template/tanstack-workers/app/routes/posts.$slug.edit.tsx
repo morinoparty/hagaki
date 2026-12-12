@@ -1,4 +1,4 @@
-import type { WikiPostDetail } from "@morinoparty/hagaki";
+import type { PostDetail } from "@morinoparty/hagaki";
 import { extractImageComponentIds } from "@morinoparty/hagaki/markdown";
 import {
     clearAll,
@@ -70,7 +70,7 @@ function EditPostPage() {
         imageUrlPrefix,
     } = Route.useLoaderData();
     const router = useRouter();
-    const [post, setPost] = useState<WikiPostDetail>(initial);
+    const [post, setPost] = useState<PostDetail>(initial);
     // Snapshot of the markdown body as it currently lives on GitHub. We diff
     // this against the unsaved body at commit time so any image references the
     // user removed from the post can be deleted in the same commit.
@@ -79,7 +79,7 @@ function EditPostPage() {
     const [saving, setSaving] = useState(false);
     const [imagesEncoding, setImagesEncoding] = useState(false);
     const [imagesFailed, setImagesFailed] = useState(false);
-    const updatePost = (patch: Partial<WikiPostDetail>) =>
+    const updatePost = (patch: Partial<PostDetail>) =>
         setPost((current) => ({ ...current, ...patch }));
 
     useEffect(() => {
@@ -170,14 +170,14 @@ function EditPostPage() {
                     <PostField id="description" label="Description">
                         <Textarea
                             id="description"
-                            value={post.description}
+                            value={post.description ?? ""}
                             onChange={(e) =>
                                 updatePost({ description: e.target.value })
                             }
                         />
                     </PostField>
                     <CategoryInput
-                        value={post.category}
+                        value={post.category ?? ""}
                         categories={categories}
                         onChange={(category) => updatePost({ category })}
                     />
