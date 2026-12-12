@@ -157,5 +157,7 @@ describe("extra frontmatter keys", () => {
             parseExtraFrontmatter({ title: "x", draft: true, lang: "ja" }),
         ).toEqual({ lang: "ja" });
         expect(parseExtraFrontmatter({ title: "x" })).toBeUndefined();
+        // Lets callers remove a key with `{ ...extra, key: undefined }`.
+        expect(parseExtraFrontmatter({ tags: undefined })).toBeUndefined();
     });
 });

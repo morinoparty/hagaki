@@ -164,7 +164,10 @@ const KNOWN_FRONTMATTER_KEYS = new Set([
  * Keep the frontmatter keys hagaki does not model (`tags`, `lang`, ...), so
  * a save writes them back instead of dropping them. Known keys are removed —
  * the named fields win on conflict — and the remaining keys keep their
- * order. hagaki only carries the values and never interprets them.
+ * order, except that integer-like keys (`2024`) move first, as in any
+ * JavaScript object. `undefined` values are dropped, so setting a key to
+ * `undefined` removes it. hagaki only carries the values and never
+ * interprets them.
  *
  * @returns the unknown keys, or `undefined` when there are none so callers
  *   can omit the field entirely.
@@ -176,7 +179,9 @@ export function parseExtraFrontmatter(
         return undefined;
     }
     const extra = Object.fromEntries(
-        Object.entries(value).filter(([k]) => !KNOWN_FRONTMATTER_KEYS.has(k)),
+        Object.entries(value).filter(
+            ([k, v]) => !KNOWN_FRONTMATTER_KEYS.has(k) && v !== undefined,
+        ),
     );
     return Object.keys(extra).length > 0 ? extra : undefined;
 }
