@@ -10,6 +10,7 @@ import {
     listPosts,
     parsePostMarkdown,
 } from "./content.js";
+import { type ListDraftsOptions, listDrafts } from "./drafts.js";
 import { getPostForEdit, type PostForEdit, type PostRef } from "./edit.js";
 import {
     fileExists,
@@ -95,6 +96,13 @@ export interface HagakiClient {
          * posts the CDN doesn't serve (drafts, not-yet-deployed).
          */
         listUuidsInRepo(): Promise<string[]>;
+        /**
+         * Drafts (`draft: true`) in the repository, sorted by `title`, then
+         * `slug`. Reads each post the CDN does not serve with bounded
+         * concurrency, and caps the reads when the CDN manifest did not load
+         * (see {@link ListDraftsOptions}).
+         */
+        listDrafts(options?: ListDraftsOptions): Promise<WikiPostDetail[]>;
         /** Every repository path belonging to a post (body + assets). */
         repoPaths(uuid: string): Promise<string[]>;
         /**
@@ -187,6 +195,32 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
         return config.content;
     }
 
+    async function getFromRepo(
+        uuid: string,
+        options?: { ref?: string },
+    ): Promise<WikiPostDetail | null> {
+        const file = await getFile(
+            await filesDeps(),
+            postPath(uuid),
+            options?.ref,
+        );
+        return file ? parsePostMarkdown(file.text, uuid) : null;
+    }
+
+    async function listUuidsInRepo(): Promise<string[]> {
+        const prefix = `${contentPath}/`;
+        const paths = await listTreePaths(await filesDeps());
+        const uuids: string[] = [];
+        for (const p of paths) {
+            if (!p.startsWith(prefix)) continue;
+            const [dir, file, ...deeper] = p.slice(prefix.length).split("/");
+            if (dir && file === "index.mdx" && deeper.length === 0) {
+                uuids.push(dir);
+            }
+        }
+        return uuids;
+    }
+
     return {
         posts: {
             async list(options) {
@@ -207,14 +241,7 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
                     uuid,
                 );
             },
-            async getFromRepo(uuid, options) {
-                const file = await getFile(
-                    await filesDeps(),
-                    postPath(uuid),
-                    options?.ref,
-                );
-                return file ? parsePostMarkdown(file.text, uuid) : null;
-            },
+            getFromRepo,
             async getForEdit(ref) {
                 return getPostForEdit(
                     {
@@ -238,20 +265,15 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
             async existsInRepo(uuid) {
                 return fileExists(await filesDeps(), postPath(uuid));
             },
-            async listUuidsInRepo() {
-                const prefix = `${contentPath}/`;
-                const paths = await listTreePaths(await filesDeps());
-                const uuids: string[] = [];
-                for (const p of paths) {
-                    if (!p.startsWith(prefix)) continue;
-                    const [dir, file, ...deeper] = p
-                        .slice(prefix.length)
-                        .split("/");
-                    if (dir && file === "index.mdx" && deeper.length === 0) {
-                        uuids.push(dir);
-                    }
-                }
-                return uuids;
+            listUuidsInRepo,
+            async listDrafts(options) {
+                return listDrafts(
+                    {
+                        listUuids: listUuidsInRepo,
+                        getPost: (uuid) => getFromRepo(uuid),
+                    },
+                    options,
+                );
             },
             async repoPaths(uuid) {
                 return listFilesRecursive(
