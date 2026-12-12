@@ -110,6 +110,16 @@ describe("savePost save boundary", () => {
         expect(calls).toEqual([]);
     });
 
+    it("rejects an image id that is both added and removed", async () => {
+        await expect(
+            save({
+                images: [{ imageId, content: avif }],
+                removeImageIds: [imageId],
+            }),
+        ).rejects.toThrow(/both added and removed/);
+        expect(calls).toEqual([]);
+    });
+
     it("rejects non-AVIF bytes", async () => {
         await expect(
             save({ images: [{ imageId, content: new Uint8Array(32) }] }),

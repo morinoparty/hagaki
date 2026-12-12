@@ -2,6 +2,7 @@ import type { Octokit } from "octokit";
 import type { Committer } from "../auth/index.js";
 import { validateAvifUpload } from "../image/validation.js";
 import type { ImagePathConfig } from "../markdown/images.js";
+import { isUuid } from "../uuid.js";
 import { parseEditorList, parseExtraFrontmatter } from "./content.js";
 import { stringifyFrontmatter } from "./frontmatter.js";
 import { safeDecode, toUrlSlug } from "./slug.js";
@@ -13,6 +14,8 @@ import {
 } from "./tree-commit.js";
 import type { SaveResult, WikiPostDetail } from "./types.js";
 
+export { isUuid };
+
 export interface GitHubRepoConfig {
     owner: string;
     repo: string;
@@ -22,19 +25,6 @@ export interface GitHubRepoConfig {
      * `${contentPath}/<uuid>/index.mdx`. Defaults to `content/article`.
      */
     contentPath: string;
-}
-
-/** Shape of the ids that become repo path segments (post and image uuids). */
-const UUID_SHAPE =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * Whether `value` has the 8-4-4-4-12 hex shape of a uuid. Post and image ids
- * become repository path segments, so anything a client sends must pass this
- * before it is used in a path.
- */
-export function isUuid(value: unknown): value is string {
-    return typeof value === "string" && UUID_SHAPE.test(value);
 }
 
 function assertUuid(value: unknown, what: string): asserts value is string {
@@ -179,6 +169,11 @@ export async function savePost(
     }
     const deletePaths = (options?.removeImageIds ?? []).map((imageId) => {
         assertUuid(imageId, "image id");
+        if (options?.images?.some((image) => image.imageId === imageId)) {
+            throw new Error(
+                `savePost: image id "${imageId}" is both added and removed`,
+            );
+        }
         return `${assetsDir}${imageId}.avif`;
     });
     const rawFiles = options?.files ?? [];

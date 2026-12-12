@@ -17,6 +17,7 @@
 import remarkMdx from "remark-mdx";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
+import { isUuid } from "../uuid.js";
 import { blurhashFromBase64, blurhashToBase64 } from "./blurhash64.js";
 
 export const IMAGE_COMPONENT_NAME = "Image";
@@ -33,9 +34,6 @@ export interface ImageComponentAttrs {
     height?: number;
     alt?: string;
 }
-
-/** Image ids are uuids; anything else in an `imageId` attribute is ignored. */
-const UUID_REGEX = /^[a-f0-9-]{36}$/i;
 
 /** Largest dimension we'll trust from an (untrusted-ish) attribute value. */
 const MAX_IMAGE_DIMENSION = 20000;
@@ -165,7 +163,7 @@ export function parseImageComponentAttributes(
     attributes: MdxJsxAttributeLike[] | null | undefined,
 ): ImageComponentAttrs | undefined {
     const id = attrValue(attributes, "imageId");
-    if (!id || !UUID_REGEX.test(id)) return undefined;
+    if (!id || !isUuid(id)) return undefined;
     return {
         id,
         blurhash: blurhashFromBase64(attrValue(attributes, "blurHash64")),
