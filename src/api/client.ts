@@ -230,7 +230,10 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
                     { config: requireContent(), fetchImpl },
                     slug,
                 );
-                return owner !== null && owner !== options?.exceptUuid;
+                return (
+                    owner !== null &&
+                    owner !== options?.exceptUuid?.toLowerCase()
+                );
             },
             async existsInRepo(uuid) {
                 return fileExists(await filesDeps(), postPath(uuid));

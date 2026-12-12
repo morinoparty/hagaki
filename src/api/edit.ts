@@ -67,16 +67,24 @@ export async function getPostForEdit(
     deps: GetForEditDeps,
     ref: PostRef,
 ): Promise<PostForEdit> {
-    const knownUuid = isUuid(ref.uuid) ? ref.uuid : undefined;
-    const cdn = knownUuid
-        ? await getPostByUuid(deps.content, knownUuid)
-        : ref.slug
-          ? await getPostBySlug(deps.content, ref.slug)
-          : null;
-    const uuid = knownUuid ?? cdn?.uuid;
-    const file = uuid
-        ? await getFile(deps.files, `${deps.contentPath}/${uuid}/index.mdx`)
-        : null;
+    // Repo paths are case-sensitive; uuids are minted lowercase.
+    const knownUuid = isUuid(ref.uuid) ? ref.uuid.toLowerCase() : undefined;
+    const readFile = (id: string) =>
+        getFile(deps.files, `${deps.contentPath}/${id}/index.mdx`);
+    let cdn: Awaited<ReturnType<typeof getPostByUuid>> = null;
+    let uuid = knownUuid;
+    let file: Awaited<ReturnType<typeof getFile>> = null;
+    if (knownUuid) {
+        [cdn, file] = await Promise.all([
+            getPostByUuid(deps.content, knownUuid),
+            readFile(knownUuid),
+        ]);
+    } else if (ref.slug) {
+        cdn = await getPostBySlug(deps.content, ref.slug);
+        // slug-index.json is CDN data; check it before it becomes a path.
+        uuid = isUuid(cdn?.uuid) ? cdn.uuid : undefined;
+        file = uuid ? await readFile(uuid) : null;
+    }
     if (uuid && file) {
         return {
             post: parsePostMarkdown(file.text, uuid, {

@@ -108,6 +108,29 @@ describe("getPostForEdit", () => {
         expect(r.post.uuid).not.toBe(bad);
         expect(requested.some((u) => u.includes(bad))).toBe(false);
     });
+
+    it("ignores a non-uuid value in the CDN slug-index", async () => {
+        const index = {
+            "/slug-index.json": '{"new":"../../x"}',
+            "/article/..%2F..%2Fx/index.mdx": mdx("tampered"),
+        };
+        const r = await load({ slug: "new" }, index, {});
+        expect(r.isNew).toBe(true);
+        expect(isUuid(r.post.uuid)).toBe(true);
+        expect(requested.some((u) => u.startsWith("content/"))).toBe(false);
+    });
+
+    it("matches an uppercase uuid to the lowercase repo path", async () => {
+        const r = await load(
+            { uuid: uuid.toUpperCase() },
+            {},
+            {
+                [repoPath]: mdx("draft"),
+            },
+        );
+        expect(r.isNew).toBe(false);
+        expect(r.post.uuid).toBe(uuid);
+    });
 });
 
 describe("createEmptyPost", () => {
