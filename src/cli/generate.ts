@@ -2,13 +2,13 @@ import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { promisify } from "node:util";
-import matter from "gray-matter";
 import {
     parseOptionValues,
     parseThumbnail,
     toIsoDate,
 } from "../api/content.js";
 import { summarizeEditors } from "../api/editors.js";
+import { parseFrontmatter } from "../api/frontmatter.js";
 import { toUrlSlug } from "../api/slug.js";
 import type {
     ArticleInfo,
@@ -122,7 +122,7 @@ async function generateArticleLists(contentDir: string) {
             console.warn(`skip ${entry.name}: missing index.mdx`);
             continue;
         }
-        const { data } = matter(raw);
+        const { data } = parseFrontmatter(raw);
         if (!data.uuid) {
             console.warn(`uuid missing in ${entry.name}/index.mdx`);
         } else if (String(data.uuid) !== entry.name) {
@@ -147,13 +147,13 @@ async function generateArticleLists(contentDir: string) {
         const option = parseOptionValues(data.option);
 
         const info: ArticleInfo = {
-            title: data.title ?? "",
-            slug: toUrlSlug(data.slug ?? entry.name),
+            title: (data.title as string | undefined) ?? "",
+            slug: toUrlSlug((data.slug as string | undefined) ?? entry.name),
             // Always the directory name, so slug-index and article.json point
             // at the directory the worker actually serves.
             uuid: entry.name,
-            category: data.category ?? "",
-            description: data.description ?? "",
+            category: (data.category as string | undefined) ?? "",
+            description: (data.description as string | undefined) ?? "",
             thumbnail: parseThumbnail(data.thumbnail),
             ...(option ? { option } : {}),
             created: history[0]?.date ?? null,

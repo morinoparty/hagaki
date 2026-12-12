@@ -55,6 +55,37 @@
                 "isoString": "2024-06-19T15:00:00.000Z"
             },
             "expected": "---\ncolon: 'a: b'\nempty: ''\n'yes': 'yes'\nnumeric: '0123'\nquote: it's\nhash: '#tag'\nlead: ' leading space'\nmulti: |\n  line1\n  line2\nlong: >-\n  word word word word word word word word word word word word word word word\n  word word word word word word word word word word word word word word word\njp: >-\n  日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。\nlist: []\nobj: {}\nnested:\n  a:\n    - 1\n    - b: 2\n  c:\n    - - x\nbool: true\nnum: 1.5\nnul: null\nisoString: '2024-06-19T15:00:00.000Z'\n---\nbody\n"
+        },
+        {
+            "body": "body\n",
+            "data": {
+                "emoji": "🎉 イベント",
+                "bracket": "[x] y",
+                "paren": "a (b)",
+                "eq": "k=v",
+                "colonEnd": "note:",
+                "at": "@name",
+                "dash": "- dash",
+                "trailing": "trail ",
+                "tilde": "~",
+                "star": "*bold*",
+                "pct": "100%",
+                "amp": "&anchor",
+                "bang": "!tag",
+                "backtick": "`code`",
+                "dq": "say \"hi\"",
+                "url": "https://example.com/a?b=c#d",
+                "tab": "a\tb",
+                "longUrl": "https://example.com/segment/segment/segment/segment/segment/segment/segment/segment/segment/segment/segment/segment/",
+                "float": "1e3",
+                "octal": "0o17",
+                "nullish": "null",
+                "tilde2": "Null",
+                "boolish": "On",
+                "y": "y",
+                "n": "NO"
+            },
+            "expected": "---\nemoji: \"\\U0001F389 イベント\"\nbracket: '[x] y'\nparen: a (b)\neq: k=v\ncolonEnd: 'note:'\nat: '@name'\ndash: '- dash'\ntrailing: 'trail '\ntilde: '~'\nstar: '*bold*'\npct: 100%\namp: '&anchor'\nbang: '!tag'\nbacktick: '`code`'\ndq: say \"hi\"\nurl: 'https://example.com/a?b=c#d'\ntab: \"a\\tb\"\nlongUrl: >-\n  https://example.com/segment/segment/segment/segment/segment/segment/segment/segment/segment/segment/segment/segment/\nfloat: '1e3'\noctal: 0o17\nnullish: 'null'\ntilde2: 'Null'\nboolish: 'On'\n'y': 'y'\n'n': 'NO'\n---\nbody\n"
         }
     ],
     "parse": [
@@ -106,6 +137,19 @@
                 "title": "t"
             },
             "content": "\nblank line kept\n"
+        },
+        {
+            "input": "---\ndraft: yes\nflag: on\nx: 0123\nt: 1:30\nn: no\noct: 0o17\ny: y\n---\n",
+            "data": {
+                "draft": "yes",
+                "flag": "on",
+                "x": 83,
+                "t": 90,
+                "n": "no",
+                "oct": "0o17",
+                "y": "y"
+            },
+            "content": ""
         }
     ]
 }
