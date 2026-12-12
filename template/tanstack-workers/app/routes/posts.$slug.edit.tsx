@@ -1,5 +1,5 @@
 import type { WikiPostDetail } from "@morinoparty/hagaki";
-import { diffRemovedImagePaths } from "@morinoparty/hagaki/markdown";
+import { extractImageComponentIds } from "@morinoparty/hagaki/markdown";
 import {
     clearAll,
     getPending,
@@ -18,7 +18,6 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
 import { cn } from "~/lib/utils";
-import { imagePathsFor } from "../lib/image-paths";
 import {
     collectNewImages,
     committedImageUrl,
@@ -64,7 +63,12 @@ export const Route = createFileRoute("/posts/$slug/edit")({
 });
 
 function EditPostPage() {
-    const { post: initial, categories, cdnBaseUrl } = Route.useLoaderData();
+    const {
+        post: initial,
+        categories,
+        cdnBaseUrl,
+        imageUrlPrefix,
+    } = Route.useLoaderData();
     const router = useRouter();
     const [post, setPost] = useState<WikiPostDetail>(initial);
     // Snapshot of the markdown body as it currently lives on GitHub. We diff
@@ -100,13 +104,14 @@ function EditPostPage() {
             // the whole session — a retried save hits the same article dir.
             const { uuid, body } = post;
             const images = await collectNewImages(body, committedBody);
-            const deletePaths = diffRemovedImagePaths(
+            // Committed images the body no longer references are removed in
+            // the same commit.
+            const kept = new Set(extractImageComponentIds(body));
+            const removeImageIds = extractImageComponentIds(
                 committedBody,
-                body,
-                imagePathsFor(uuid),
-            );
+            ).filter((id) => !kept.has(id));
             const result = await commitPostFn({
-                data: { post, images, deletePaths },
+                data: { post, images, removeImageIds },
             });
             // コミット済み本文だけ更新して、次の保存で同じ画像を再送しない
             // ようにする。コミットした画像も content deploy が終わるまで CDN
@@ -115,7 +120,7 @@ function EditPostPage() {
             setCommittedBody(body);
             setStatusMsg({
                 kind: "success",
-                message: saveMessage(result.commitSha, deletePaths.length),
+                message: saveMessage(result.commitSha, removeImageIds.length),
             });
             // Pin the uuid in the URL so a reload before the CDN manifest
             // catches up reuses it instead of minting a duplicate article.
@@ -202,7 +207,11 @@ function EditPostPage() {
                                 // 未コミットの画像はメモリ上の object URL、
                                 // コミット済みは CDN。
                                 getPending(id)?.previewUrl ??
-                                committedImageUrl(id, post.uuid, cdnBaseUrl)
+                                committedImageUrl(
+                                    id,
+                                    imageUrlPrefix,
+                                    cdnBaseUrl,
+                                )
                             }
                             onImagePreview={(src) =>
                                 handleImagePreview(src, cdnBaseUrl)

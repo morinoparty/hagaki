@@ -17,8 +17,9 @@
  *   3. Save: `findUncommittedImageIds(body, committedBody)` lists the ids the
  *      commit must add; `collectPendingImages(ids)` awaits their encodes and
  *      returns `{ imageId, blob }[]` (or throws `PendingImageError`). Send the
- *      blobs with the post (e.g. `FormData`) and commit them with
- *      `client.posts.save(post, { files })` / `client.commits.commitFiles`.
+ *      blobs with the post (e.g. `FormData`), or use `encodePendingImages(ids)`
+ *      for a JSON payload (`decodeImages` from `hagaki` on the server), and
+ *      commit them with `client.posts.save(post, { images })`.
  *   4. After the commit succeeded: update your committed body so the next
  *      save does not resend those images, but keep the pending entries. The
  *      committed CDN URLs usually 404 until the content deploy finishes, so
@@ -33,9 +34,11 @@
  * Module state — designed for a single browser session. Not usable on the
  * server, and gone after a reload (re-insert the image in that case).
  */
+export type { EncodedImage } from "./api/posts.js";
 export {
     clearAll,
     collectPendingImages,
+    encodePendingImages,
     findUncommittedImageIds,
     getPending,
     hasActive,

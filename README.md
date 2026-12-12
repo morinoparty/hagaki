@@ -168,35 +168,43 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
 
     エディタを閉じるとき (unmount 時) に `clearAll()` を呼んで、Blob と object URL を解放する。
 
-5. **保存 (サーバ側)**: 受け取ったバイト列を `validateAvifUpload` (`hagaki/image`) で確かめ、本文と一緒に `posts.save` の `files` (または `commits.commitFiles`) に渡す。`CommitFile.content` は `Uint8Array` / `ArrayBuffer` / `Blob` (`FormData` の `File` もそのまま渡せる) / 文字列を受け付ける。JSON で base64 を受け取った場合は `encoding: "base64"` を付ける。
+5. **保存 (サーバ側)**: 受け取った画像を `posts.save` の `images` に、本文から消えた画像の id を `removeImageIds` に渡す。
+   `posts.save` が信頼境界になる。コミット前に次を確かめ、どれかに失敗すると何も書かずに例外を投げる。
+    - 記事の `uuid` と各 `imageId` が UUID の形か (`../../.github/workflows/x.yml` のような id で記事の外へ書き込まれるのを防ぐ)
+    - 各画像が `validateAvifUpload` を通るか (500 KB 以下の AVIF)
+    - パスは `<contentPath>/<uuid>/assets/<imageId>.avif` を hagaki が組み立てる。`file.name` は使わない
+    - 生の `files` / `deletePaths` も記事の `assets/` の中に限る (`..` や末尾 `/` は拒否)。サーバが組み立てた信頼できるパスだけ、`allowPathsOutsidePost: true` で外せる
+    - `checkSlug: true` で、`slug-index.json` 上ほかの公開記事が持つ slug を拒否する (`content` の設定が要る。下書きは対象外。未デプロイのコミットは見えないので `hagaki generate` の重複検出が最後の砦)
 
-    リポジトリ上のパスはサーバ側で組み立てる。クライアントが送るファイル名や id は
-    信用せず、記事の `uuid` と各 `imageId` を UUID の形か確かめてから使う
-    (`../../.github/workflows/x.yml` のような名前で記事の外へ書き込まれるのを防ぐ)。
+    `slug` は `toUrlSlug` で正規化して書く。`category` はそのまま書く。
+    既定のコミットメッセージは `📝 Update post: <slug> (+n images, -m images)`。
 
     ```ts
-    import { validateAvifUpload } from "@morinoparty/hagaki/image";
-
-    const UUID_REGEX = /^[a-f0-9-]{36}$/i;
-    if (!UUID_REGEX.test(uuid)) throw new Error("invalid post uuid");
-
+    // FormData で受け取る場合 (Blob のまま渡せる)
     const ids = form.getAll("imageId");
     const blobs = form.getAll("image");
     if (ids.length !== blobs.length) throw new Error("imageId / image mismatch");
-
-    const files = [];
-    for (const [i, imageId] of ids.entries()) {
+    const images = ids.map((imageId, i) => {
       const blob = blobs[i];
-      if (typeof imageId !== "string" || !UUID_REGEX.test(imageId)) {
-        throw new Error("invalid image id");
+      if (typeof imageId !== "string" || !(blob instanceof Blob)) {
+        throw new Error("invalid image");
       }
-      if (!(blob instanceof Blob)) throw new Error("image must be a file");
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      validateAvifUpload(bytes); // 500 KB 以下の AVIF か
-      // パスは id から作る。file.name は使わない
-      files.push({ path: `content/article/${uuid}/assets/${imageId}.avif`, content: bytes });
-    }
-    await hagaki.posts.save(post, { committer, files, deletePaths });
+      return { imageId, content: blob };
+    });
+    await hagaki.posts.save(post, { committer, images, removeImageIds, checkSlug: true });
+    ```
+
+    JSON で送る場合は、ブラウザで `encodePendingImages(ids)` (`hagaki/pending-images`) が
+    `{ imageId, base64 }[]` を返す。サーバでは `decodeImages` (`hagaki`) で戻して `images` に渡す。
+
+    ```ts
+    import { decodeImages } from "@morinoparty/hagaki";
+
+    await hagaki.posts.save(post, {
+      committer,
+      images: decodeImages(data.images),
+      removeImageIds: data.removeImageIds,
+    });
     ```
 
 画像はタブのメモリにしかないので、保存前にリロードすると失われる
@@ -220,7 +228,8 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
 | `posts.history(uuid, { perPage, page })` | GitHub | `index.mdx` に触れたコミット (新しい順)。`page` で古いページを読む                                            |
 | `posts.firstCommit(uuid)`                | GitHub | `index.mdx` に触れた最古のコミット (= 作成したコミット)。履歴の長さによらず最大 2 リクエスト。無ければ `null` |
 | `posts.diff(uuid, base, head)`           | GitHub | 2 コミット間の本文の unified diff                                                                             |
-| `posts.save(post, options?)`             | GitHub | frontmatter と本文を保存。`files` / `deletePaths` を渡すと画像の追加・削除も同じコミットにする                |
+| `posts.imagePaths(uuid)`                 | -      | 記事の画像のリポジトリ上のディレクトリと CDN の URL prefix (`ImagePathConfig`)                                |
+| `posts.save(post, options?)`             | GitHub | frontmatter と本文を保存。`images` / `removeImageIds` で画像の追加・削除も同じコミットにする (検証つき)       |
 | `categories.list()`                      | CDN    | `categories.json`                                                                                             |
 | `files.get(path, ref?)`                  | GitHub | 任意ファイルの内容 (UTF-8)                                                                                    |
 | `files.getBinary(path, ref?)`            | GitHub | 任意ファイルのバイト列 (画像など)                                                                             |

@@ -1,13 +1,12 @@
 import { resolveCdnUrl } from "@morinoparty/hagaki";
 import type { ImageComponentAttrs } from "@morinoparty/hagaki/markdown";
 import {
-    collectPendingImages,
+    type EncodedImage,
+    encodePendingImages,
     findUncommittedImageIds,
     PendingImageError,
     startPending,
 } from "@morinoparty/hagaki/pending-images";
-import { bytesToBase64 } from "./base64";
-import { imagePathsFor } from "./image-paths";
 
 /**
  * 編集中の画像はアップロードしない。AVIF にエンコードした Blob をタブの
@@ -15,16 +14,16 @@ import { imagePathsFor } from "./image-paths";
  * 保存時に本文と一緒にサーバへ送り、同じコミットに載せる。
  */
 
-/** コミット済み画像の表示 URL（CDN）。 */
+/**
+ * コミット済み画像の表示 URL（CDN）。`imageUrlPrefix` は loader が返す
+ * `posts.imagePaths(uuid).urlPrefix`。
+ */
 export function committedImageUrl(
     id: string,
-    postUuid: string,
+    imageUrlPrefix: string,
     cdnBaseUrl: string,
 ): string {
-    return resolveCdnUrl(
-        `${imagePathsFor(postUuid).urlPrefix}${id}.avif`,
-        cdnBaseUrl,
-    );
+    return resolveCdnUrl(`${imageUrlPrefix}${id}.avif`, cdnBaseUrl);
 }
 
 /**
@@ -55,12 +54,6 @@ export async function handleImagePreview(
     return resolveCdnUrl(src, cdnBaseUrl);
 }
 
-/** server function に JSON で渡す画像。AVIF バイト列を base64 にしたもの。 */
-export interface EncodedImage {
-    imageId: string;
-    base64: string;
-}
-
 /**
  * 保存ペイロードの画像部分。本文が参照していて、まだコミットされていない
  * 画像のエンコード完了を待ち、base64 にして返す。
@@ -69,9 +62,8 @@ export async function collectNewImages(
     body: string,
     committedBody: string,
 ): Promise<EncodedImage[]> {
-    let images: Awaited<ReturnType<typeof collectPendingImages>>;
     try {
-        images = await collectPendingImages(
+        return await encodePendingImages(
             findUncommittedImageIds(body, committedBody),
         );
     } catch (e) {
@@ -84,10 +76,4 @@ export async function collectNewImages(
         }
         throw e;
     }
-    return Promise.all(
-        images.map(async ({ imageId, blob }) => ({
-            imageId,
-            base64: bytesToBase64(new Uint8Array(await blob.arrayBuffer())),
-        })),
-    );
 }

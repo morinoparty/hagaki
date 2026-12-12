@@ -341,15 +341,16 @@ manifest 全件の線形探索をやめて O(1) で uuid を引けるように�
 ## コミットメッセージ
 
 [gitmoji](https://gitmoji.dev) を参考にする。コンテンツの追加・更新は
-`📝 Update post: <slug>`（`savePost` と template の既定メッセージ）。
+`📝 Update post: <slug>`（`savePost` の既定メッセージ。画像を足し引きしたときは
+`📝 Update post: <slug> (+n images, -m images)`）。
 
 ## 実装状況
 
 フォーマットは `src/` と `template/` に実装済み:
 
 - `index.mdx` パス: `src/api/content.ts` / `src/api/posts.ts` / 各 template。
-- `thumbnail` / `modified` の温存: `savePost` と template の `postFrontmatter`
-  は値があるときだけ frontmatter に書き出す（無ければ省略）。
+- `thumbnail` / `modified` の温存: `savePost` は値があるときだけ
+  frontmatter に書き出す（無ければ省略）。template も `posts.save` で保存する。
 - `blurhash64`: `<Image>` の語彙（`image-jsx.ts`）は `blurHash64` 属性で
   読み書きし、`hagaki/react` の `<Image>` も `blurHash64` のみ受ける。
   内部 API（`ImageComponentAttrs.blurhash` など）は生の blurhash のまま。
