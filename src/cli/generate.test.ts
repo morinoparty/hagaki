@@ -56,5 +56,10 @@ describe("generateManifests", () => {
             "utf-8",
         );
         expect(JSON.parse(categories)).toHaveLength(1);
+
+        // Removing the last category drops the stale manifest.
+        await fs.rm(path.join(dir, "categories", "general.json"));
+        await generateManifests(dir);
+        expect(await exists(path.join(dir, "categories.json"))).toBe(false);
     });
 });

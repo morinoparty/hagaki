@@ -192,8 +192,9 @@ async function generateArticleLists(contentDir: string) {
 
 /**
  * Concatenate `categories/*.json` into `categories.json`. Content without
- * categories (no directory, or no `.json` in it) gets no manifest at all;
- * `categories.list()` reads the resulting 404 as `[]`.
+ * categories (no directory, or no `.json` in it) gets no manifest at all,
+ * and a stale one from an earlier run is removed; `categories.list()` reads
+ * the resulting 404 as `[]`.
  */
 async function generateCategoriesList(contentDir: string) {
     const categoriesDir = path.join(contentDir, "categories");
@@ -208,6 +209,7 @@ async function generateCategoriesList(contentDir: string) {
         categories.push(JSON.parse(raw));
     }
     if (categories.length === 0) {
+        await fs.rm(path.join(contentDir, "categories.json"), { force: true });
         console.info("categories.json: skipped (no categories)");
         return;
     }
