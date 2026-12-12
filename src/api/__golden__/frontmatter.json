@@ -1,0 +1,111 @@
+{
+    "samples": {
+        "0e95538c-f931-4616-8b39-88cb608c90b4": {
+            "roundtrip": "---\ntitle: 記法サンプル\nslug: test\nuuid: 0e95538c-f931-4616-8b39-88cb608c90b4\ncategory: general\ndescription: hagaki のコンテンツフォーマットと Markdown 記法のサンプル記事\nthumbnail:\n  imageId: 98e879e4-d625-4ca7-8e20-4df80ab0c285\n  blurhash64: VUhLMGc4JCV4XlZzfld4dFJpdFIlZ05iTXtWQHNTb2ZWQHNv\noption:\n  x: 1000\n  world: overworld\nmodified:\n  - date: 2024-06-19T15:00:00.000Z\n    userId: f8b761ec-4a54-48eb-a040-c5604042bcc9\n  - date: 2024-06-20T12:30:00.000Z\n    userId: 389b1a68-f647-4dd0-a421-61b6c22fdebe\n---\n\n# 見出し1\n\n## 見出し2\n\n### 見出し3\n\n#### 見出し4\n\n##### 見出し5\n\n###### 見出し6\n\n## 水平線\n\n---\n\n## 文字装飾\n\n**太字テキスト**\n\n*斜体テキスト*\n\n~~取り消し線~~\n\n## 引用\n\n> 引用文はこのように書く\n>\n> > ネストした引用\n\n## リスト\n\n### 順不同リスト\n\n- リストは `-` で始める\n- サブリストは2スペースでインデント\n  - ネストしたリストアイテム1\n  - ネストしたリストアイテム2\n\n### 順序付きリスト\n\n1. 最初の項目\n2. 次の項目\n3. その次の項目\n\n## コード\n\nインラインコード: `print(\"Hello World\")`\n\nフェンス付きコードブロック:\n\n```java\n// コメント\npublic static void main(String[] args) {\n    System.out.println(\"Hello World\");\n}\n```\n\n## 画像\n\n<Image imageId=\"98e879e4-d625-4ca7-8e20-4df80ab0c285\" blurHash64=\"VUhLMGc4JCV4XlZzfld4dFJpdFIlZ05iTXtWQHNTb2ZWQHNv\" width=\"1920\" height=\"1280\" alt=\"サンプル画像\" />\n\n## テーブル\n\n| プラグイン名 | 説明 |\n| --- | --- |\n| [AdvancedPortals](https://modrinth.com/plugin/advanced-portals) | ポータル作成（ユーザーは利用のみ） |\n| [CarbonChat](https://modrinth.com/plugin/carbon) | チャット制御 |\n\n## リンク\n\nインラインリンクは [Paperチャンネル](https://paper-chan.moe/paper/) のように書く。\n裸の URL もリンクになる: https://paper-chan.moe/paper/\n",
+            "savePost": "---\ntitle: 記法サンプル\nslug: test\nuuid: 0e95538c-f931-4616-8b39-88cb608c90b4\ncategory: general\ndescription: hagaki のコンテンツフォーマットと Markdown 記法のサンプル記事\nthumbnail:\n  imageId: 98e879e4-d625-4ca7-8e20-4df80ab0c285\n  blurhash64: VUhLMGc4JCV4XlZzfld4dFJpdFIlZ05iTXtWQHNTb2ZWQHNv\noption:\n  x: 1000\n  world: overworld\nmodified:\n  - date: '2024-06-19T15:00:00.000Z'\n    userId: f8b761ec-4a54-48eb-a040-c5604042bcc9\n  - date: '2024-06-20T12:30:00.000Z'\n    userId: 389b1a68-f647-4dd0-a421-61b6c22fdebe\n---\n\n# 見出し1\n\n## 見出し2\n\n### 見出し3\n\n#### 見出し4\n\n##### 見出し5\n\n###### 見出し6\n\n## 水平線\n\n---\n\n## 文字装飾\n\n**太字テキスト**\n\n*斜体テキスト*\n\n~~取り消し線~~\n\n## 引用\n\n> 引用文はこのように書く\n>\n> > ネストした引用\n\n## リスト\n\n### 順不同リスト\n\n- リストは `-` で始める\n- サブリストは2スペースでインデント\n  - ネストしたリストアイテム1\n  - ネストしたリストアイテム2\n\n### 順序付きリスト\n\n1. 最初の項目\n2. 次の項目\n3. その次の項目\n\n## コード\n\nインラインコード: `print(\"Hello World\")`\n\nフェンス付きコードブロック:\n\n```java\n// コメント\npublic static void main(String[] args) {\n    System.out.println(\"Hello World\");\n}\n```\n\n## 画像\n\n<Image imageId=\"98e879e4-d625-4ca7-8e20-4df80ab0c285\" blurHash64=\"VUhLMGc4JCV4XlZzfld4dFJpdFIlZ05iTXtWQHNTb2ZWQHNv\" width=\"1920\" height=\"1280\" alt=\"サンプル画像\" />\n\n## テーブル\n\n| プラグイン名 | 説明 |\n| --- | --- |\n| [AdvancedPortals](https://modrinth.com/plugin/advanced-portals) | ポータル作成（ユーザーは利用のみ） |\n| [CarbonChat](https://modrinth.com/plugin/carbon) | チャット制御 |\n\n## リンク\n\nインラインリンクは [Paperチャンネル](https://paper-chan.moe/paper/) のように書く。\n裸の URL もリンクになる: https://paper-chan.moe/paper/\n"
+        }
+    },
+    "stringify": [
+        {
+            "body": "",
+            "data": {
+                "title": "empty body"
+            },
+            "expected": "---\ntitle: empty body\n---\n\n"
+        },
+        {
+            "body": "no trailing newline",
+            "data": {
+                "title": "t"
+            },
+            "expected": "---\ntitle: t\n---\nno trailing newline\n"
+        },
+        {
+            "body": "x\n",
+            "data": {},
+            "expected": "x\n"
+        },
+        {
+            "body": "body\n",
+            "data": {
+                "colon": "a: b",
+                "empty": "",
+                "yes": "yes",
+                "numeric": "0123",
+                "quote": "it's",
+                "hash": "#tag",
+                "lead": " leading space",
+                "multi": "line1\nline2\n",
+                "long": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word",
+                "jp": "日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。",
+                "list": [],
+                "obj": {},
+                "nested": {
+                    "a": [
+                        1,
+                        {
+                            "b": 2
+                        }
+                    ],
+                    "c": [["x"]]
+                },
+                "bool": true,
+                "num": 1.5,
+                "nul": null,
+                "isoString": "2024-06-19T15:00:00.000Z"
+            },
+            "expected": "---\ncolon: 'a: b'\nempty: ''\n'yes': 'yes'\nnumeric: '0123'\nquote: it's\nhash: '#tag'\nlead: ' leading space'\nmulti: |\n  line1\n  line2\nlong: >-\n  word word word word word word word word word word word word word word word\n  word word word word word word word word word word word word word word word\njp: >-\n  日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。日本語の長い説明文です。\nlist: []\nobj: {}\nnested:\n  a:\n    - 1\n    - b: 2\n  c:\n    - - x\nbool: true\nnum: 1.5\nnul: null\nisoString: '2024-06-19T15:00:00.000Z'\n---\nbody\n"
+        }
+    ],
+    "parse": [
+        {
+            "input": "﻿---\ntitle: bom\n---\nbody\n",
+            "data": {
+                "title": "bom"
+            },
+            "content": "body\n"
+        },
+        {
+            "input": "---\n---\nbody\n",
+            "data": {},
+            "content": "body\n"
+        },
+        {
+            "input": "---\n# only a comment\n---\nbody\n",
+            "data": {},
+            "content": "body\n"
+        },
+        {
+            "input": "---\ntitle: unclosed\nslug: s\n",
+            "data": {
+                "title": "unclosed",
+                "slug": "s"
+            },
+            "content": ""
+        },
+        {
+            "input": "no frontmatter\n",
+            "data": {},
+            "content": "no frontmatter\n"
+        },
+        {
+            "input": "",
+            "data": {},
+            "content": ""
+        },
+        {
+            "input": "---\r\ntitle: crlf\r\n---\r\nbody\r\n",
+            "data": {
+                "title": "crlf"
+            },
+            "content": "body\r\n"
+        },
+        {
+            "input": "---\ntitle: t\n---\n\nblank line kept\n",
+            "data": {
+                "title": "t"
+            },
+            "content": "\nblank line kept\n"
+        }
+    ]
+}
