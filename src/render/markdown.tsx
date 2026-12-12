@@ -11,6 +11,7 @@ import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { blurhashToBase64 } from "../markdown/blurhash64.js";
 import {
+    IMAGE_COMPONENT_NAME,
     isImageComponentNode,
     type MdxJsxAttributeLike,
     parseImageComponentAttributes,
@@ -104,7 +105,8 @@ function isAdmonitionKind(name: string): name is AdmonitionKind {
  */
 function remarkHagaki() {
     return (tree: MdNode, file: { toString(): string }) => {
-        transformChildren(tree, String(file));
+        // micromark strips a leading BOM, so positions count without it.
+        transformChildren(tree, String(file).replace(/^\uFEFF/, ""));
     };
 }
 
@@ -116,8 +118,27 @@ function transform(node: MdNode, source: string): MdNode {
     if (DIRECTIVE_TYPES.has(node.type) || MDX_TYPES.has(node.type)) {
         return mapSpecialNode(node, source);
     }
+    if (node.type === "html") return htmlImage(node, source) ?? node;
     transformChildren(node, source);
     return node;
+}
+
+const mdxParser = unified().use(remarkParse).use(remarkMdx);
+
+/**
+ * Plain-markdown fallback: `<Image />` arrives as raw HTML (which
+ * remark-rehype drops), so reparse that one node as MDX to keep the image.
+ */
+function htmlImage(node: MdNode, source: string): MdNode | undefined {
+    if (!node.value?.startsWith(`<${IMAGE_COMPONENT_NAME}`)) return undefined;
+    try {
+        const [child] = (mdxParser.parse(node.value) as MdNode).children ?? [];
+        return child && isImageComponentNode(child)
+            ? mapSpecialNode(child, source)
+            : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 function mapSpecialNode(node: MdNode, source: string): MdNode {
@@ -208,7 +229,9 @@ function render(
 /**
  * Render a hagaki article body (MDX) to React without `eval`, so it runs in
  * Workers SSR. Wrap the result in `<HagakiImageConfig>` to resolve image
- * URLs. Raw HTML is dropped.
+ * URLs. Raw HTML is shown as literal text (dropped in the plain-markdown
+ * fallback). Link URLs are not sanitized: blocking `javascript:` hrefs
+ * relies on React 19.
  *
  * Bodies that fail to parse as MDX (a stray `<` or `{` in hand-written
  * markdown) fall back to plain markdown instead of throwing.

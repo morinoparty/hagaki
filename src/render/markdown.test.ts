@@ -48,4 +48,14 @@ describe("markdownToReact", () => {
     it("falls back to plain markdown when MDX fails to parse", () => {
         expect(html("a < b {")).toBe("<p>a &lt; b {</p>");
     });
+
+    it("keeps <Image /> in the plain-markdown fallback", () => {
+        const out = html(`<Image imageId="${IMAGE_ID}" />\n\nprice {50`);
+        expect(out).toContain(`/${IMAGE_ID}"`);
+        expect(out).toContain("<p>price {50</p>");
+    });
+
+    it("restores literals after a leading BOM", () => {
+        expect(html("\uFEFF参照:foo")).toBe("<p>参照:foo</p>");
+    });
 });
