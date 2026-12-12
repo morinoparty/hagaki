@@ -17,6 +17,7 @@ import {
     quotePlugin,
     type RealmPlugin,
     realmPlugin,
+    rootEditor$,
     type Translation,
     tablePlugin,
     thematicBreakPlugin,
@@ -143,10 +144,18 @@ function imagePastePlugin(
                     if (!onInsertImage) return;
                     try {
                         const attrs = await onInsertImage(file);
-                        realm.pub(
-                            insertMarkdown$,
-                            imageComponentMarkdown(attrs),
-                        );
+                        // insertMarkdown$ is a no-op without a selection (e.g.
+                        // a drop onto an unfocused editor), so focus first.
+                        realm
+                            .getValue(rootEditor$)
+                            ?.focus(
+                                () =>
+                                    realm.pub(
+                                        insertMarkdown$,
+                                        imageComponentMarkdown(attrs),
+                                    ),
+                                { defaultSelection: "rootEnd" },
+                            );
                     } catch (e) {
                         // Same reporting as the ComponentButton; keep going
                         // with the remaining files.
@@ -159,7 +168,8 @@ function imagePastePlugin(
             // command objects are compared by identity, so importing them
             // breaks when `lexical` and MDXEditor's copy are two instances.
             // Capturing on the root runs before Lexical's own root listeners
-            // (and imagePlugin's `<img>` upload) and stops them for images.
+            // (and imagePlugin's `<img>` upload); stopImmediatePropagation
+            // also skips them when the root itself is the event target.
             const handle = (event: ClipboardEvent | DragEvent) => {
                 if (!handlers.current?.onInsertImage) return;
                 const files = pickImageFiles(
@@ -169,7 +179,7 @@ function imagePastePlugin(
                 );
                 if (files.length === 0) return;
                 event.preventDefault();
-                event.stopPropagation();
+                event.stopImmediatePropagation();
                 void insertFiles(files);
             };
             realm.pub(createRootEditorSubscription$, (editor) => {
