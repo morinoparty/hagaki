@@ -1,6 +1,7 @@
 // js-yaml 3 on purpose: it is what gray-matter used, and js-yaml 4 dumps
 // emoji, `#` and `0o` strings differently (see __golden__/frontmatter.json).
-import { safeDump, safeLoad } from "js-yaml";
+// Default import: js-yaml 3 is CommonJS, so Node ESM sees no named exports.
+import yaml from "js-yaml";
 
 /** A markdown file split into its YAML frontmatter and body. */
 export interface Frontmatter {
@@ -44,7 +45,7 @@ export function parseFrontmatter(markdown: string): Frontmatter {
     const end = close === -1 ? rest.length : close;
     const block = rest.slice(0, end);
     const isEmpty = block.replace(/^\s*#[^\n]+/gm, "").trim() === "";
-    const parsed = isEmpty ? {} : safeLoad(block);
+    const parsed = isEmpty ? {} : yaml.safeLoad(block);
 
     let content = close === -1 ? "" : rest.slice(close + CLOSE.length);
     if (content[0] === "\r") content = content.slice(1);
@@ -73,7 +74,7 @@ export function stringifyFrontmatter(
     content: string,
     data: Record<string, unknown>,
 ): string {
-    const yaml = safeDump(data).trim();
-    const head = yaml === "{}" ? "" : `${FENCE}\n${yaml}\n${FENCE}\n`;
+    const dumped = yaml.safeDump(data).trim();
+    const head = dumped === "{}" ? "" : `${FENCE}\n${dumped}\n${FENCE}\n`;
     return head + (content.endsWith("\n") ? content : `${content}\n`);
 }
