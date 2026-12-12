@@ -48,6 +48,7 @@ export interface CommitFilesDeps {
     branch: string;
 }
 
+/** Base64-encode bytes. Works in browsers, Workers and Node. */
 export function bytesToBase64(bytes: Uint8Array): string {
     if (typeof Buffer !== "undefined") {
         return Buffer.from(bytes).toString("base64");
@@ -55,6 +56,11 @@ export function bytesToBase64(bytes: Uint8Array): string {
     let bin = "";
     for (const b of bytes) bin += String.fromCharCode(b);
     return btoa(bin);
+}
+
+/** Decode base64 into bytes. Throws on malformed input. */
+export function base64ToBytes(base64: string): Uint8Array {
+    return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 }
 
 async function toBase64(file: CommitFile): Promise<string> {

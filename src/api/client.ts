@@ -1,9 +1,11 @@
 import { Octokit } from "octokit";
+import type { ImagePathConfig } from "../markdown/images.js";
 import { getCommitWithChecks } from "./commits.js";
 import {
     type ContentConfig,
     getPostBySlug as fetchPostBySlug,
     getPostByUuid as fetchPostByUuid,
+    findUuidBySlug,
     listCategories,
     listPosts,
     parsePostMarkdown,
@@ -23,7 +25,7 @@ import {
     type RepoEntry,
     type RepoFile,
 } from "./files.js";
-import { type SavePostOptions, savePost } from "./posts.js";
+import { postImagePaths, type SavePostOptions, savePost } from "./posts.js";
 import {
     type CommitFilesInput,
     type CommitFilesResult,
@@ -94,6 +96,16 @@ export interface HagakiClient {
         firstCommit(uuid: string): Promise<PathCommit | null>;
         /** Unified diff of the post body between two commits. */
         diff(uuid: string, base: string, head: string): Promise<string | null>;
+        /**
+         * Repository directory and CDN URL prefix of the post's images.
+         * Throws when `uuid` is not a uuid.
+         */
+        imagePaths(uuid: string): ImagePathConfig;
+        /**
+         * Commit the post, plus its new / removed images, in one commit.
+         * Validates every id, image and path first (see
+         * {@link SavePostOptions}) and normalizes `slug` with `toUrlSlug`.
+         */
         save(
             post: WikiPostDetail,
             options?: SavePostOptions,
@@ -123,7 +135,9 @@ async function resolveAuth(auth: AuthToken): Promise<string> {
 
 export function createHagakiClient(config: HagakiConfig): HagakiClient {
     const branch = config.github.branch ?? "main";
-    const contentPath = config.github.contentPath ?? "content/article";
+    const contentPath = (
+        config.github.contentPath ?? "content/article"
+    ).replace(/\/$/, "");
     const fetchImpl: typeof fetch =
         config.fetch ?? globalThis.fetch.bind(globalThis);
 
@@ -225,6 +239,9 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
                     head,
                 );
             },
+            imagePaths(uuid) {
+                return postImagePaths(contentPath, uuid);
+            },
             async save(post, options) {
                 const octokit = await getOctokit();
                 return savePost(
@@ -236,6 +253,11 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
                             branch,
                             contentPath,
                         },
+                        findSlugOwner: async (slug) =>
+                            findUuidBySlug(
+                                { config: requireContent(), fetchImpl },
+                                slug,
+                            ),
                     },
                     post,
                     options,

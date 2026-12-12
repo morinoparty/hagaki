@@ -14,7 +14,12 @@ export type {
     RepoFile,
 } from "./api/files.js";
 export { stringifyFrontmatter } from "./api/frontmatter.js";
-export type { SavePostOptions } from "./api/posts.js";
+export type {
+    EncodedImage,
+    SavePostImage,
+    SavePostOptions,
+} from "./api/posts.js";
+export { decodeImages, isUuid } from "./api/posts.js";
 export { toUrlSlug } from "./api/slug.js";
 export type {
     CommitFile,

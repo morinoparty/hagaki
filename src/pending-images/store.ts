@@ -1,4 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
+import type { EncodedImage } from "../api/posts.js";
+import { bytesToBase64 } from "../api/tree-commit.js";
 import {
     analyzeImage,
     encodeAnalyzedImage,
@@ -289,4 +291,22 @@ export async function collectPendingImages(
         );
     }
     return images;
+}
+
+/**
+ * {@link collectPendingImages}, base64-encoded for a JSON payload (e.g. a
+ * server function). Decode on the server with `decodeImages` from `hagaki`
+ * and pass the result as `posts.save`'s `images`. Throws
+ * {@link PendingImageError} like {@link collectPendingImages}.
+ */
+export async function encodePendingImages(
+    ids: Iterable<string>,
+): Promise<EncodedImage[]> {
+    const images = await collectPendingImages(ids);
+    return Promise.all(
+        images.map(async ({ imageId, blob }) => ({
+            imageId,
+            base64: bytesToBase64(new Uint8Array(await blob.arrayBuffer())),
+        })),
+    );
 }

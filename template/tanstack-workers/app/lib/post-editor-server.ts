@@ -1,16 +1,14 @@
 import {
-    stringifyFrontmatter,
-    toUrlSlug,
+    decodeImages,
+    type EncodedImage,
+    isUuid,
     type WikiPostDetail,
 } from "@morinoparty/hagaki";
-import { validateAvifUpload } from "@morinoparty/hagaki/image";
 import { createServerFn } from "@tanstack/react-start";
+import { v4 as uuidv4 } from "uuid";
 import { requireSession } from "./auth-server";
-import { base64ToBytes } from "./base64";
 import { resolveCommitter } from "./committer";
 import { getHagakiClient } from "./hagaki";
-import type { EncodedImage } from "./post-editor-images";
-import { emptyPost, postFrontmatter } from "./post-frontmatter";
 import { getStringEnv } from "./server-env";
 
 interface CommitPostInput {
@@ -20,8 +18,8 @@ interface CommitPostInput {
      * bytes the editor kept in memory, base64-encoded for the JSON payload.
      */
     images: EncodedImage[];
-    /** Repo paths of images that should be removed in this commit. */
-    deletePaths?: string[];
+    /** Ids of committed images the body no longer references. */
+    removeImageIds?: string[];
 }
 
 /**
@@ -37,9 +35,6 @@ type FrontmatterValue =
     | Date
     | FrontmatterValue[]
     | { [key: string]: FrontmatterValue };
-
-/** Post and image ids become repo path segments — uuids only. */
-const UUID_REGEX = /^[a-f0-9-]{36}$/i;
 
 interface GetEditorPostInput {
     slug: string;
@@ -64,7 +59,7 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
         // A non-uuid `?uuid=` search param must not leak into repo paths —
         // drop it and let emptyPost mint a fresh one instead.
         const knownUuid =
-            data.knownUuid && UUID_REGEX.test(data.knownUuid)
+            data.knownUuid && isUuid(data.knownUuid)
                 ? data.knownUuid
                 : undefined;
         // The CDN is only used to map slug → uuid and for the generated
@@ -96,14 +91,37 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
             },
             categories: await client.categories.list(),
             cdnBaseUrl: getStringEnv(env, "HAGAKI_CDN_BASE_URL"),
+            // Where committed images are served, e.g. `/article/<uuid>/assets/`.
+            imageUrlPrefix: client.posts.imagePaths(post.uuid).urlPrefix,
         };
     });
 
 /**
- * Atomic save: validates every new image the editor sent, then commits the
- * markdown post, those images, AND any images the editor wants removed in a
- * single GitHub tree commit. Combining add/update/delete in one commit keeps
- * `git revert` and the editor's view of the repo in sync.
+ * A brand-new post gets its uuid minted up front (in the loader) rather than
+ * at save time. `knownUuid` lets a reload reuse the uuid carried in the URL
+ * (`?uuid=`) so saving twice — once before the CDN manifest catches up — still
+ * targets the same `content/article/<uuid>/index.mdx` instead of creating a
+ * duplicate directory for the same slug.
+ */
+function emptyPost(slug: string, knownUuid?: string): WikiPostDetail {
+    return {
+        title: "",
+        slug,
+        uuid: knownUuid || uuidv4(),
+        description: "",
+        category: "",
+        thumbnail: null,
+        // Derived by the content pipeline (git history) — never authored.
+        created: null,
+        updated: null,
+        body: "",
+    };
+}
+
+/**
+ * Atomic save: the post, its new images and the images it no longer uses
+ * land in one commit. `posts.save` validates the uuids and the AVIF bytes,
+ * builds every path itself and refuses a slug another published post owns.
  */
 export const commitPostFn = createServerFn({ method: "POST" })
     .validator((input: CommitPostInput) => input)
@@ -113,94 +131,11 @@ export const commitPostFn = createServerFn({ method: "POST" })
         // (session.user.id は DB-less では不安定なため使わない —
         // lib/committer.ts)。sub が hagaki の userId になる。
         const committer = await resolveCommitter();
-        if (!data.post.uuid) {
-            throw new Error(
-                "commitPostFn: post.uuid is required (mint one on first save)",
-            );
-        }
-        // The uuid becomes a repo path segment — never trust the client.
-        if (!UUID_REGEX.test(data.post.uuid)) {
-            throw new Error(
-                `commitPostFn: invalid post uuid "${data.post.uuid}"`,
-            );
-        }
-
-        // A post only owns its own directory. Every path we add or delete in
-        // this commit must live under `content/article/<uuid>/assets/` — never
-        // trust the client to stay in its lane.
-        const articleDir = `content/article/${data.post.uuid}`;
-        const assetsPrefix = `${articleDir}/assets/`;
-        const assertOwned = (path: string, kind: string) => {
-            if (
-                !path.startsWith(assetsPrefix) ||
-                path.includes("..") ||
-                path.endsWith("/")
-            ) {
-                throw new Error(
-                    `commitPostFn: refusing to ${kind} "${path}" — outside ${assetsPrefix}`,
-                );
-            }
-        };
-
-        const imageFiles: { path: string; content: Uint8Array }[] = [];
-        for (const { imageId, base64 } of data.images) {
-            if (!UUID_REGEX.test(imageId)) {
-                throw new Error(`commitPostFn: invalid image id "${imageId}"`);
-            }
-            const content = base64ToBytes(base64);
-            // 500KB + `ftyp` AVIF check — never commit arbitrary bytes.
-            validateAvifUpload(content);
-            const path = `${assetsPrefix}${imageId}.avif`;
-            assertOwned(path, "write");
-            imageFiles.push({ path, content });
-        }
-
-        const deletePaths = data.deletePaths ?? [];
-        for (const path of deletePaths) assertOwned(path, "delete");
-
         const client = await getHagakiClient();
-        // generate fails the content build on a duplicate slug, so refuse a
-        // save that would take a slug another published post already owns.
-        // Drafts are skipped because generate leaves them out of the index.
-        // This is a cheap CDN check only: a post committed but not deployed
-        // yet is not in slug-index.json, and that window stays guarded by
-        // generate's duplicate-slug failure.
-        if (!data.post.draft) {
-            const slug = toUrlSlug(data.post.slug);
-            const owner = await client.posts.getBySlug(slug);
-            if (owner && owner.uuid !== data.post.uuid) {
-                throw new Error(
-                    `commitPostFn: slug "${slug}" is already used by ${owner.uuid}`,
-                );
-            }
-        }
-
-        const postPath = `${articleDir}/index.mdx`;
-        const markdown = stringifyFrontmatter(
-            data.post.body || "",
-            postFrontmatter(data.post),
-        );
-
-        const result = await client.commits.commitFiles({
-            files: [...imageFiles, { path: postPath, content: markdown }],
-            deletePaths,
+        return client.posts.save(data.post, {
             committer,
-            commitMessage: commitMessage(
-                data.post.slug,
-                imageFiles.length,
-                deletePaths.length,
-            ),
+            images: decodeImages(data.images),
+            removeImageIds: data.removeImageIds,
+            checkSlug: true,
         });
-
-        return result;
     });
-
-// gitmoji: 📝 = add/update content.
-function commitMessage(slug: string, added: number, removed: number): string {
-    const segments: string[] = [];
-    if (added > 0) segments.push(`+${added} image${added === 1 ? "" : "s"}`);
-    if (removed > 0)
-        segments.push(`-${removed} image${removed === 1 ? "" : "s"}`);
-    if (segments.length === 0) return `📝 Update post: ${slug}`;
-    return `📝 Update post: ${slug} (${segments.join(", ")})`;
-}

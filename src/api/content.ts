@@ -294,6 +294,18 @@ export async function getPostBySlug(
     deps: ContentFetcherDeps,
     slug: string,
 ): Promise<WikiPostDetail | null> {
+    const uuid = await findUuidBySlug(deps, slug);
+    return uuid ? getPostByUuid(deps, uuid) : null;
+}
+
+/**
+ * Uuid of the published post that owns `slug`, looked up the same way as
+ * {@link getPostBySlug} but without fetching the post. `null` if none.
+ */
+export async function findUuidBySlug(
+    deps: ContentFetcherDeps,
+    slug: string,
+): Promise<string | null> {
     const candidates = slugLookupKeys(slug);
     const url = joinUrl(deps.config.cdnBaseUrl, slugIndexPath(deps.config));
     const res = await deps.fetchImpl(url);
@@ -302,15 +314,13 @@ export async function getPostBySlug(
         // `Object.hasOwn` keeps names like "constructor" from hitting the
         // prototype.
         const key = candidates.find((c) => Object.hasOwn(index, c));
-        const uuid = key === undefined ? undefined : index[key];
-        return uuid ? getPostByUuid(deps, uuid) : null;
+        return (key === undefined ? undefined : index[key]) || null;
     }
     const posts = await listPosts(deps);
     const match = candidates
         .map((c) => posts.find((p) => p.slug === c))
         .find((p) => p !== undefined);
-    if (!match) return null;
-    return getPostByUuid(deps, match.uuid);
+    return match?.uuid ?? null;
 }
 
 export async function listCategories(
