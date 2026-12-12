@@ -8,29 +8,49 @@ import {
     useMemo,
     useState,
 } from "react";
+import { resolveCdnUrl } from "../api/url.js";
 import { blurhashToDataUrl } from "../markdown/blurhash-data-url.js";
 import { blurhashFromBase64 } from "../markdown/blurhash64.js";
 
 export interface HagakiImageUrlInput {
     articleId: string;
     imageId: string;
+    /** From `<HagakiImageConfig cdnBaseUrl={…}>`. */
+    cdnBaseUrl?: string;
 }
 
 export type HagakiImageUrlResolver = (input: HagakiImageUrlInput) => string;
 
 /**
- * Default URL layout: an app route that can fall back from the CDN to the
- * repository per image (e.g. right after a commit, before the CDN deploy). Override via `<HagakiImageConfig urlFor={…}>`
- * or the `urlFor` prop when the app serves images elsewhere (direct CDN, …).
+ * Default URL layout: the committed asset on the CDN,
+ * `<cdnBaseUrl>/article/<articleId>/assets/<imageId>.avif` — what
+ * `hagaki generate` deploys and the content worker serves. Without a
+ * `cdnBaseUrl` the URL is root-relative (same-origin content).
  */
 export const defaultImageUrl: HagakiImageUrlResolver = ({
     articleId,
     imageId,
-}) => `/api/images/${articleId}/${imageId}`;
+    cdnBaseUrl,
+}) =>
+    resolveCdnUrl(
+        `/article/${articleId}/assets/${imageId}.avif`,
+        cdnBaseUrl ?? "",
+    );
+
+/**
+ * Opt-in resolver for an app route at `/api/images/<articleId>/<imageId>`
+ * (the previous default), e.g. one that falls back from the CDN to
+ * the repository right after a commit. hagaki does not provide that route.
+ * Pass it as `<HagakiImageConfig urlFor={apiImageUrl}>`.
+ */
+export const apiImageUrl: HagakiImageUrlResolver = ({ articleId, imageId }) =>
+    `/api/images/${articleId}/${imageId}`;
 
 interface HagakiImageConfigValue {
     urlFor?: HagakiImageUrlResolver;
     articleId?: string;
+    /** CDN origin the default resolver prefixes asset paths with. */
+    cdnBaseUrl?: string;
 }
 
 const HagakiImageContext = createContext<HagakiImageConfigValue>({});
@@ -41,12 +61,16 @@ export interface HagakiImageConfigProps extends HagakiImageConfigValue {
 
 /**
  * Ambient configuration for every `<Image>` below it: how to turn
- * `articleId` + `imageId` into a URL, and (optionally) which article the
+ * `articleId` + `imageId` into a URL (`urlFor`, or the default CDN layout
+ * under `cdnBaseUrl`), and (optionally) which article the
  * surrounding page is about so `articleId` can be omitted per image.
  */
 export function HagakiImageConfig(props: HagakiImageConfigProps) {
-    const { urlFor, articleId, children } = props;
-    const value = useMemo(() => ({ urlFor, articleId }), [urlFor, articleId]);
+    const { urlFor, articleId, cdnBaseUrl, children } = props;
+    const value = useMemo(
+        () => ({ urlFor, articleId, cdnBaseUrl }),
+        [urlFor, articleId, cdnBaseUrl],
+    );
     return (
         <HagakiImageContext.Provider value={value}>
             {children}
@@ -109,7 +133,13 @@ export function Image(props: HagakiImageProps) {
     const ctx = useContext(HagakiImageContext);
     const articleId = props.articleId ?? ctx.articleId ?? "";
     const urlFor = props.urlFor ?? ctx.urlFor ?? defaultImageUrl;
-    const src = props.src ?? urlFor({ articleId, imageId: props.imageId });
+    const src =
+        props.src ??
+        urlFor({
+            articleId,
+            imageId: props.imageId,
+            cdnBaseUrl: ctx.cdnBaseUrl,
+        });
     const blurHash = blurhashFromBase64(props.blurHash64);
     const width = toDimension(props.width);
     const height = toDimension(props.height);

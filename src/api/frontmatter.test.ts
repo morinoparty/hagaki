@@ -135,7 +135,7 @@ describe("extra frontmatter keys", () => {
                 "slug: s",
                 `uuid: ${uuid}`,
                 "category: c",
-                "description: ''",
+                // An empty description is omitted on save.
                 "draft: true",
                 "tags:",
                 "  - a",

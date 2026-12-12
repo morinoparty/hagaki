@@ -3,8 +3,6 @@ import {
     type HagakiAdmonitionProps,
     HagakiMarkdown,
 } from "@morinoparty/hagaki/react/mdx";
-import { useMemo } from "react";
-import { committedImageUrl } from "../lib/post-editor-images";
 
 /**
  * 記事本文 (MDX) の描画。パースと `<Image>` / `:::note` のマッピングは
@@ -40,22 +38,11 @@ export interface PostBodyProps {
 
 export function PostBody(props: PostBodyProps) {
     const { markdown, articleId, cdnBaseUrl, className } = props;
-    // <Image /> の imageId (uuid) → コミット済み CDN URL(`<id>.avif`)。
-    const urlFor = useMemo(
-        () =>
-            ({
-                articleId: id,
-                imageId,
-            }: {
-                articleId: string;
-                imageId: string;
-            }) =>
-                committedImageUrl(imageId, id, cdnBaseUrl),
-        [cdnBaseUrl],
-    );
+    // <Image /> の URL は hagaki の既定 (CDN の
+    // `<cdnBaseUrl>/article/<uuid>/assets/<imageId>.avif`) で解決する。
     return (
         <div className={className}>
-            <HagakiImageConfig articleId={articleId} urlFor={urlFor}>
+            <HagakiImageConfig articleId={articleId} cdnBaseUrl={cdnBaseUrl}>
                 <HagakiMarkdown source={markdown} admonition={Admonition} />
             </HagakiImageConfig>
         </div>

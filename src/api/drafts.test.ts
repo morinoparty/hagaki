@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { listDrafts } from "./drafts.js";
-import type { WikiPostDetail } from "./types.js";
+import type { PostDetail } from "./types.js";
 
-function post(uuid: string, title: string, draft?: boolean): WikiPostDetail {
+function post(uuid: string, title: string, draft?: boolean): PostDetail {
     return {
         title,
         slug: uuid,
@@ -18,7 +18,7 @@ function post(uuid: string, title: string, draft?: boolean): WikiPostDetail {
 }
 
 /** Fake repository that records reads and the peak number in flight. */
-function repo(posts: WikiPostDetail[]) {
+function repo(posts: PostDetail[]) {
     const reads: string[] = [];
     let inFlight = 0;
     let peak = 0;

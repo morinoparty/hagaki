@@ -177,6 +177,7 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
     - `checkSlug: true` で、`slug-index.json` 上ほかの公開記事が持つ slug を拒否する (`content` の設定が要る。下書きは対象外。未デプロイのコミットは見えないので `hagaki generate` の重複検出が最後の砦)
 
     `slug` は `toUrlSlug` で正規化して書く。`category` はそのまま書く。
+    `category` / `description` が空なら書かない (カテゴリを持たないブログでも空のキーが残らない)。
     既定のコミットメッセージは `📝 Update post: <slug> (+n images, -m images)`。
 
     ```ts
@@ -218,7 +219,7 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
 
 | API                                      | 読み先 | 内容                                                                                                          |
 | ---------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------- |
-| `posts.list(options?)`                   | CDN    | `article.json` の記事一覧。`sortBy: created \| updated \| title`                                              |
+| `posts.list(options?)`                   | CDN    | `article.json` の記事一覧 (`ArticleSummary[]`)。`sortBy: created \| updated \| title`                         |
 | `posts.getBySlug(slug)`                  | CDN    | `slug-index.json` で uuid を引き、本文と `info.json` を返す                                                   |
 | `posts.getByUuid(uuid)`                  | CDN    | 同上 (uuid を直接指定)                                                                                        |
 | `posts.getFromRepo(uuid, { ref })`       | GitHub | リポジトリ上の `index.mdx`。`ref` で過去のリビジョン                                                          |
@@ -233,7 +234,7 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
 | `posts.diff(uuid, base, head)`           | GitHub | 2 コミット間の本文の unified diff                                                                             |
 | `posts.imagePaths(uuid)`                 | -      | 記事の画像のリポジトリ上のディレクトリと CDN の URL prefix (`ImagePathConfig`)                                |
 | `posts.save(post, options?)`             | GitHub | frontmatter と本文を保存。`images` / `removeImageIds` で画像の追加・削除も同じコミットにする (検証つき)       |
-| `categories.list()`                      | CDN    | `categories.json`                                                                                             |
+| `categories.list()`                      | CDN    | `categories.json`。無ければ (404) `[]`                                                                        |
 | `files.get(path, ref?)`                  | GitHub | 任意ファイルの内容 (UTF-8)                                                                                    |
 | `files.getBinary(path, ref?)`            | GitHub | 任意ファイルのバイト列 (画像など)                                                                             |
 | `files.exists(path, ref?)`               | GitHub | 存在確認                                                                                                      |
@@ -253,6 +254,10 @@ await hagaki.commits.commitFiles({
 
 認証や権限といったアプリ固有の概念は持たない。コミットの著者だけ
 `Committer` (`hagaki/auth/better-auth` の `committerFromBetterAuth`) で渡す。
+
+記事・カテゴリの型は `Post` / `PostDetail` / `Category` / `Thumbnail` /
+`HistoryEntry`。旧名の `WikiPost` などは deprecated な別名として残っており、
+次の破壊的変更を許すリリースで消す。
 
 ### ユーザー ID
 
@@ -324,13 +329,13 @@ const drafts = await hagaki.posts.listDrafts({ publishedUuids });
 ```
 
 frontmatter の `editor` (ユーザー ID の配列) は
-`WikiPostDetail.editor` として読み書きする。hagaki は値を正規化して運ぶだけで、
+`PostDetail.editor` として読み書きする。hagaki は値を正規化して運ぶだけで、
 編集権限として扱うかどうかは利用側が決める。同じ正規化は `parseEditorList` で使える。
 
 hagaki が知らない frontmatter のキー (`tags`、`lang` など) は
-`WikiPostDetail.extra` に入り、`posts.save` で既知のキーの後ろに書き戻される
+`PostDetail.extra` に入り、`posts.save` で既知のキーの後ろに書き戻される
 (既知のキーとぶつかるものは捨てる。同じ絞り込みは `parseExtraFrontmatter`)。
-値の型は `unknown` なので、TanStack Start の server fn から `WikiPostDetail` を
+値の型は `unknown` なので、TanStack Start の server fn から `PostDetail` を
 返す場合は、テンプレートの `getEditorPostFn` のように `extra` の型を絞る必要がある。
 
 下書き・`editor`・`extra` を含むフォーマットの詳細は [`sample/README.md`](./sample/README.md) を参照。
@@ -344,7 +349,8 @@ hagaki generate [--content-dir ./content]
 ```
 
 `article/<uuid>/info.json` / `article.json` / `slug-index.json` /
-`categories.json` を生成する。編集履歴のマージに git を使うので、
+`categories.json` を生成する。`categories/` が無い (カテゴリを使わない) コンテンツでは
+`categories.json` を出さない。編集履歴のマージに git を使うので、
 Actions では `fetch-depth: 0` で checkout する。
 
 `toUrlSlug` はパーセントエンコード済みの入力を一度デコードしてから正規化する。
@@ -382,6 +388,21 @@ export default defineConfig({
 
 一式は [`template/content-worker`](./template/content-worker) にある。
 
+## 本文の画像 URL (`hagaki/react`)
+
+`<Image>` の既定の URL は CDN 上のコミット済みの画像
+`<cdnBaseUrl>/article/<articleId>/assets/<imageId>.avif` (`defaultImageUrl`)。
+`cdnBaseUrl` は `HagakiImageConfig` に渡す (省略時はルート相対)。
+
+```tsx
+<HagakiImageConfig articleId={post.uuid} cdnBaseUrl={cdnBaseUrl}>
+    <HagakiMarkdown source={post.body} />
+</HagakiImageConfig>;
+```
+
+以前の既定だった `/api/images/<articleId>/<imageId>` (アプリ側のルートが必要) を
+使う場合は `urlFor={apiImageUrl}` を渡す。
+
 ## Entry points
 
 | import path               | 内容                                                                   | 実行環境                             |
@@ -405,7 +426,7 @@ hagaki 0.3 までは、編集者の ID を Minecraft のプレイヤー前提で
 | 0.3 まで                                                      | 改名後                                      |
 | ------------------------------------------------------------- | ------------------------------------------- |
 | `PathCommit.player`                                           | `PathCommit.userId`                         |
-| `WikiHistoryEntry.player` (`info.json` の `history[].player`) | `WikiHistoryEntry.userId`                   |
+| `WikiHistoryEntry.player` (`info.json` の `history[].player`) | `HistoryEntry.userId`                       |
 | `EditorSummary.player` (`article.json` の `editors[].player`) | `EditorSummary.userId`                      |
 | `ImportedEdit.player` (frontmatter の `modified[].player`)    | `ImportedEdit.userId` (`modified[].userId`) |
 | `playerFromCommitterName`                                     | `userIdFromCommitterName`                   |

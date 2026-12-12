@@ -12,7 +12,7 @@ import {
     type CommitFile,
     commitFiles,
 } from "./tree-commit.js";
-import type { SaveResult, WikiPostDetail } from "./types.js";
+import type { PostDetail, SaveResult } from "./types.js";
 
 export { isUuid };
 
@@ -134,13 +134,13 @@ export interface SavePostDeps {
 
 export async function savePost(
     deps: SavePostDeps,
-    form: WikiPostDetail,
+    form: PostDetail,
     options?: SavePostOptions,
 ): Promise<SaveResult> {
     const { octokit, repo } = deps;
     if (!form.uuid) {
         throw new Error(
-            "savePost: WikiPostDetail.uuid is required — generate one before saving",
+            "savePost: PostDetail.uuid is required — generate one before saving",
         );
     }
     // Everything below is checked before the first GitHub request, so a
@@ -210,9 +210,9 @@ export async function savePost(
         title: form.title,
         slug,
         uuid: form.uuid,
-        category: form.category,
-        description: form.description,
         // Optional fields are omitted, not written as null/empty.
+        ...(form.category ? { category: form.category } : {}),
+        ...(form.description ? { description: form.description } : {}),
         ...(form.thumbnail ? { thumbnail: form.thumbnail } : {}),
         ...(form.option && Object.keys(form.option).length > 0
             ? { option: form.option }

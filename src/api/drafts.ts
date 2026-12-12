@@ -1,4 +1,4 @@
-import type { WikiPostDetail } from "./types.js";
+import type { PostDetail } from "./types.js";
 
 /**
  * Default cap on repository reads when the CDN manifest is unavailable,
@@ -39,7 +39,7 @@ export interface ListDraftsOptions {
 
 export interface ListDraftsDeps {
     listUuids(): Promise<string[]>;
-    getPost(uuid: string): Promise<WikiPostDetail | null>;
+    getPost(uuid: string): Promise<PostDetail | null>;
 }
 
 /**
@@ -49,7 +49,7 @@ export interface ListDraftsDeps {
 export async function listDrafts(
     deps: ListDraftsDeps,
     options?: ListDraftsOptions,
-): Promise<WikiPostDetail[]> {
+): Promise<PostDetail[]> {
     const published = options?.publishedUuids ?? new Set<string>();
     const cdnLoaded = options?.cdnLoaded ?? options?.publishedUuids != null;
     const limit = Math.max(0, options?.limit ?? DEFAULT_DRAFT_LIMIT);
@@ -65,7 +65,7 @@ export async function listDrafts(
     // would exhaust the Workers subrequest budget or the GitHub rate limit.
     if (!cdnLoaded) candidates = candidates.slice(0, limit);
 
-    const posts: (WikiPostDetail | null)[] = [];
+    const posts: (PostDetail | null)[] = [];
     let next = 0;
     async function worker(): Promise<void> {
         while (next < candidates.length) {
@@ -82,7 +82,7 @@ export async function listDrafts(
 
     // YAML may parse `title: 2024` as a number, so compare as strings.
     return posts
-        .filter((post): post is WikiPostDetail => post?.draft === true)
+        .filter((post): post is PostDetail => post?.draft === true)
         .sort(
             (a, b) =>
                 String(a.title).localeCompare(String(b.title)) ||

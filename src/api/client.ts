@@ -34,12 +34,12 @@ import {
     commitFiles,
 } from "./tree-commit.js";
 import type {
+    ArticleSummary,
+    Category,
     CommitWithChecks,
     GetAllPostsOptions,
+    PostDetail,
     SaveResult,
-    WikiCategory,
-    WikiPost,
-    WikiPostDetail,
 } from "./types.js";
 
 export type AuthToken = string | (() => string | Promise<string>);
@@ -58,9 +58,9 @@ export interface HagakiConfig {
 
 export interface HagakiClient {
     posts: {
-        list(options?: GetAllPostsOptions): Promise<WikiPost[]>;
-        getBySlug(slug: string): Promise<WikiPostDetail | null>;
-        getByUuid(uuid: string): Promise<WikiPostDetail | null>;
+        list(options?: GetAllPostsOptions): Promise<ArticleSummary[]>;
+        getBySlug(slug: string): Promise<PostDetail | null>;
+        getByUuid(uuid: string): Promise<PostDetail | null>;
         /**
          * Read a post from the repository instead of the CDN, so an editor
          * sees commits that have not been deployed yet. Pass `ref` to read an
@@ -70,7 +70,7 @@ export interface HagakiClient {
         getFromRepo(
             uuid: string,
             options?: { ref?: string },
-        ): Promise<WikiPostDetail | null>;
+        ): Promise<PostDetail | null>;
         /**
          * Everything an editor loader needs: the repository copy of the post
          * with the CDN's `created` / `updated`, or an empty post with a
@@ -102,7 +102,7 @@ export interface HagakiClient {
          * concurrency, and caps the reads when the CDN manifest did not load
          * (see {@link ListDraftsOptions}).
          */
-        listDrafts(options?: ListDraftsOptions): Promise<WikiPostDetail[]>;
+        listDrafts(options?: ListDraftsOptions): Promise<PostDetail[]>;
         /** Every repository path belonging to a post (body + assets). */
         repoPaths(uuid: string): Promise<string[]>;
         /**
@@ -132,12 +132,9 @@ export interface HagakiClient {
          * Validates every id, image and path first (see
          * {@link SavePostOptions}) and normalizes `slug` with `toUrlSlug`.
          */
-        save(
-            post: WikiPostDetail,
-            options?: SavePostOptions,
-        ): Promise<SaveResult>;
+        save(post: PostDetail, options?: SavePostOptions): Promise<SaveResult>;
     };
-    categories: { list(): Promise<WikiCategory[]> };
+    categories: { list(): Promise<Category[]> };
     /** Raw repository reads, for anything the CDN doesn't serve. */
     files: {
         get(path: string, ref?: string): Promise<RepoFile | null>;
@@ -198,7 +195,7 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
     async function getFromRepo(
         uuid: string,
         options?: { ref?: string },
-    ): Promise<WikiPostDetail | null> {
+    ): Promise<PostDetail | null> {
         const file = await getFile(
             await filesDeps(),
             postPath(uuid),

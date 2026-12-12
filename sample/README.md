@@ -13,11 +13,11 @@ content/
 │       ├── info.json           # 生成物: 記事メタデータ（手書きしない）
 │       └── assets/
 │           └── <imageId>.avif  # 記事に属する画像（imageId は uuid、AVIF 固定）
-├── categories/
+├── categories/                 # 任意。カテゴリを使わないなら置かない
 │   └── <slug>.json             # カテゴリ定義（slug = ファイル名）
 ├── article.json                # 生成物: 全記事 manifest
 ├── slug-index.json             # 生成物: slug → uuid マップ（issue #4）
-└── categories.json             # 生成物: カテゴリ一覧
+└── categories.json             # 生成物: カテゴリ一覧（カテゴリが無ければ生成しない）
 ```
 
 - `slug` は変わりうるが `uuid` は記事の一生を通じて不変。パスは常に uuid ベース。
@@ -34,8 +34,8 @@ YAML。js-yaml 3 の `safeDump` でシリアライズされる形（2スペー�
 | `title`                | string                      | ✓    | 記事タイトル                                                                              |
 | `slug`                 | string                      | ✓    | URL 用スラッグ。変更可                                                                    |
 | `uuid`                 | string (UUID)               | ✓    | ディレクトリ名と一致。不変                                                                |
-| `category`             | string                      | ✓    | カテゴリの `slug` を参照                                                                  |
-| `description`          | string                      | ✓    | 概要。空なら `''`                                                                         |
+| `category`             | string                      | –    | カテゴリの `slug` を参照。カテゴリを使わないなら省略（空なら書かない）                    |
+| `description`          | string                      | –    | 概要。空なら省略（`''` は書かない）                                                       |
 | `draft`                | boolean                     | –    | `true` で下書き。公開記事では省略（`false` は書かない）                                   |
 | `editor`               | string[]                    | –    | 編集者として指定する認証ユーザー ID（better-auth の `session.user.id`）の配列。空なら省略 |
 | `thumbnail`            | object                      | –    | サムネイル。無い記事では省略                                                              |
@@ -43,6 +43,7 @@ YAML。js-yaml 3 の `safeDump` でシリアライズされる形（2スペー�
 | `thumbnail.blurhash64` | string                      | ✓*   | blurhash を **base64 エンコード**した文字列（下記参照）                                   |
 | `option`               | object                      | –    | カテゴリが宣言した追加フィールドの値。無い記事では省略                                    |
 | `option.<key>`         | string \| number \| boolean | –    | [カテゴリの `option.<key>`](#カテゴリcategoriesslugjson) に対応する値                     |
+| `modified`             | object[]                    | –    | 移行用。[git 以前の編集履歴](#移行-git-以前の編集履歴modified)。移行記事以外では省略      |
 
 \* `thumbnail` を書く場合は必須。
 
@@ -102,13 +103,12 @@ editor:
 ### その他のキー（`extra`）
 
 上の表にないトップレベルのキー（`tags` / `lang` / `publishedAt` など）は、
-`parsePostMarkdown` が `WikiPostDetail.extra` にファイル内の順で入れ、
+`parsePostMarkdown` が `PostDetail.extra` にファイル内の順で入れ、
 `savePost` が既知のキーの後ろに同じ順で書き戻す。カテゴリを持たない
 ブログなど、`option` に収まらない値を持たせたいときに使う。
 
 ```yaml
 title: …
-description: ""
 tags:
     - minecraft
 lang: ja
@@ -136,7 +136,10 @@ JSX 属性でエスケープ事故を起こしやすい。保存形では常に 
 const blurhash = atob(blurhash64); // → blurhashToDataUrl(blurhash, w, h)
 ```
 
-### 編集履歴（`modified`）— 補助フィールド
+### 移行: git 以前の編集履歴（`modified`）
+
+`modified` は記事のコアなフィールドではなく、別システムから移行した
+コンテンツのための機能（型は `ImportedEdit[]`）。新しく作るコンテンツでは使わない。
 
 編集履歴の**一次ソースは git のコミット履歴**。`makeCommitter` の既定では
 committer 名が `"<表示名> (<userId>)"` になるため、コミットから
@@ -201,6 +204,8 @@ MDX（Markdown + `<Image />` コンポーネント + `:::note` などの admonit
 ```
 
 - `articleId` は書かない（描画側の `<HagakiImageConfig articleId={…}>` が補う）。
+- `hagaki/react` の `<Image>` は既定で `<cdnBaseUrl>/article/<articleId>/assets/<imageId>.avif`
+  を読む（`cdnBaseUrl` は `<HagakiImageConfig cdnBaseUrl={…}>`）。
 - 属性はすべて文字列属性（`width="1920"`、`width={1920}` ではない）。
 - `blurHash64` は [blurhash64](#blurhash64) と同じ base64 形式。生の blurhash や
   URL エンコードを属性に書かない。
@@ -315,6 +320,7 @@ git コミット履歴のマージは**ここで焼き込む**ので、消費側
   ディレクトリに触れた git コミット（`source: "git"`、`userId` は committer 名
   `"<表示名> (<userId>)"` から抽出。規約外の名前なら `null`）を date 昇順でマージしたもの。
 - `created` = `history` 先頭の date、`updated` = 末尾の date。
+- `category` / `description` は frontmatter にあるときだけ載せる（`''` はそのまま）。
 - `option` は frontmatter の値をそのまま焼き込む（無い記事では省略）。
   一覧側から座標などで記事を絞れるように `article.json` にも載る。
 
@@ -336,7 +342,8 @@ manifest 全件の線形探索をやめて O(1) で uuid を引けるように�
 
 ### `categories.json` — カテゴリ一覧
 
-`categories/*.json` を連結した配列。
+`categories/*.json` を連結した配列。`categories/` が無い、または `.json` が
+1 つも無い場合は生成しない。`categories.list()` は 404 を `[]` として扱う。
 
 ## コミットメッセージ
 

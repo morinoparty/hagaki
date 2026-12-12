@@ -1,4 +1,4 @@
-import type { EditorSummary, WikiHistoryEntry } from "./types.js";
+import type { EditorSummary, HistoryEntry } from "./types.js";
 
 /**
  * 履歴を編集者ごとに畳む。最終編集が新しい順。
@@ -7,7 +7,7 @@ import type { EditorSummary, WikiHistoryEntry } from "./types.js";
  * コミッター名が `"<name> (<id>)"` 規約でないコミット) は誰の編集か辿れないため
  * 除外する。
  */
-export function summarizeEditors(history: WikiHistoryEntry[]): EditorSummary[] {
+export function summarizeEditors(history: HistoryEntry[]): EditorSummary[] {
     const byUser = new Map<string, EditorSummary>();
     for (const entry of history) {
         if (!entry.userId) continue;

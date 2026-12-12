@@ -6,7 +6,7 @@ import {
     parsePostMarkdown,
 } from "./content.js";
 import { type FilesDeps, getFile } from "./files.js";
-import type { WikiPostDetail } from "./types.js";
+import type { PostDetail } from "./types.js";
 
 /** Which post an editor route opens: `slug` from the path, `uuid` from `?uuid=`. */
 export interface PostRef {
@@ -16,7 +16,7 @@ export interface PostRef {
 
 /** What `posts.getForEdit` returns. */
 export interface PostForEdit {
-    post: WikiPostDetail;
+    post: PostDetail;
     /** No `index.mdx` in the repository yet: `post` is an empty new post. */
     isNew: boolean;
     /** Blob sha of the repository `index.mdx`; `null` for a new post. */
@@ -28,7 +28,7 @@ export interface PostForEdit {
  * so every save of the new post targets the same `<uuid>/` directory.
  * Throws when `uuid` is given but is not a uuid.
  */
-export function createEmptyPost(ref: PostRef = {}): WikiPostDetail {
+export function createEmptyPost(ref: PostRef = {}): PostDetail {
     if (ref.uuid !== undefined && !isUuid(ref.uuid)) {
         throw new Error(`createEmptyPost: invalid uuid "${ref.uuid}"`);
     }
