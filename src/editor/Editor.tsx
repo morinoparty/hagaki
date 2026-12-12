@@ -7,7 +7,7 @@ import {
     directivesPlugin,
     headingsPlugin,
     imagePlugin,
-    insertMarkdown$,
+    insertJsx$,
     jsxPlugin,
     linkPlugin,
     listsPlugin,
@@ -17,7 +17,6 @@ import {
     quotePlugin,
     type RealmPlugin,
     realmPlugin,
-    rootEditor$,
     type Translation,
     tablePlugin,
     thematicBreakPlugin,
@@ -32,16 +31,14 @@ import {
     useMemo,
     useRef,
 } from "react";
-import {
-    type ImageComponentAttrs,
-    imageComponentMarkdown,
-} from "../markdown/image-jsx.js";
+import type { ImageComponentAttrs } from "../markdown/image-jsx.js";
 import { Content } from "./Content.js";
-import { pickImageFiles } from "./image-files.js";
+import { hasImageFileItems, pickImageFiles } from "./image-files.js";
 import {
     createImageComponentDescriptor,
     ImageComponentContext,
     type ImageComponentContextValue,
+    imageComponentJsx,
 } from "./image-jsx.js";
 import { defaultPlugins } from "./plugins.js";
 import { Toolbar } from "./Toolbar.js";
@@ -128,6 +125,30 @@ function resolveSlots(children: ReactNode): ResolvedSlots {
 }
 
 /**
+ * Collapse the DOM selection to the drop point (if it is inside `root`), so a
+ * drop inserts there instead of replacing the current selection. Lexical picks
+ * the new selection up through its `selectionchange` listener.
+ */
+function placeCaretAtDrop(root: HTMLElement, event: DragEvent): void {
+    const { clientX: x, clientY: y } = event;
+    let range: Range | null = null;
+    if (document.caretPositionFromPoint) {
+        const pos = document.caretPositionFromPoint(x, y);
+        if (pos) {
+            range = document.createRange();
+            range.setStart(pos.offsetNode, pos.offset);
+        }
+    } else {
+        range = document.caretRangeFromPoint?.(x, y) ?? null;
+    }
+    if (!range || !root.contains(range.startContainer)) return;
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+}
+
+/**
  * Routes pasted / dropped image files through `onInsertImage` and inserts an
  * `<Image />` component for each, in order, instead of MDXEditor's default
  * `<img>` handling. Other payloads fall through untouched. Reads the handlers
@@ -143,19 +164,13 @@ function imagePastePlugin(
                     const { onInsertImage, onError } = handlers.current ?? {};
                     if (!onInsertImage) return;
                     try {
-                        const attrs = await onInsertImage(file);
-                        // insertMarkdown$ is a no-op without a selection (e.g.
-                        // a drop onto an unfocused editor), so focus first.
-                        realm
-                            .getValue(rootEditor$)
-                            ?.focus(
-                                () =>
-                                    realm.pub(
-                                        insertMarkdown$,
-                                        imageComponentMarkdown(attrs),
-                                    ),
-                                { defaultSelection: "rootEnd" },
-                            );
+                        // insertJsx$ (like the ComponentButton) instead of
+                        // insertMarkdown$: it focuses the active editor itself
+                        // and also works inside nested editors (admonitions).
+                        realm.pub(
+                            insertJsx$,
+                            imageComponentJsx(await onInsertImage(file)),
+                        );
                     } catch (e) {
                         // Same reporting as the ComponentButton; keep going
                         // with the remaining files.
@@ -180,21 +195,34 @@ function imagePastePlugin(
                 if (files.length === 0) return;
                 event.preventDefault();
                 event.stopImmediatePropagation();
+                if (event.type === "drop" && current) {
+                    placeCaretAtDrop(current, event as DragEvent);
+                }
                 void insertFiles(files);
             };
+            // Without imagePlugin nothing cancels `dragover` for file drags,
+            // and the browser then never fires `drop`.
+            const allowDrop = (event: DragEvent) => {
+                if (
+                    handlers.current?.onInsertImage &&
+                    hasImageFileItems(event.dataTransfer)
+                ) {
+                    event.preventDefault();
+                }
+            };
+            let current: HTMLElement | null = null;
+            const detach = () => {
+                current?.removeEventListener("paste", handle, true);
+                current?.removeEventListener("drop", handle, true);
+                current?.removeEventListener("dragover", allowDrop, true);
+            };
             realm.pub(createRootEditorSubscription$, (editor) => {
-                let current: HTMLElement | null = null;
-                const detach = () => {
-                    current?.removeEventListener("paste", handle, true);
-                    current?.removeEventListener("drop", handle, true);
-                };
-                // shortcut: inserts at the current selection, not at the drop
-                // point; move the caret to the drop point if users need it.
                 const offRoot = editor.registerRootListener((root) => {
                     detach();
                     current = root;
                     root?.addEventListener("paste", handle, true);
                     root?.addEventListener("drop", handle, true);
+                    root?.addEventListener("dragover", allowDrop, true);
                 });
                 return () => {
                     offRoot();

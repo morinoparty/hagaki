@@ -22,12 +22,8 @@ import {
     UNDO_COMMAND,
 } from "lexical";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { blurhashToBase64 } from "../markdown/blurhash64.js";
-import {
-    IMAGE_COMPONENT_NAME,
-    type ImageComponentAttrs,
-} from "../markdown/image-jsx.js";
-import { ImageComponentContext } from "./image-jsx.js";
+import type { ImageComponentAttrs } from "../markdown/image-jsx.js";
+import { ImageComponentContext, imageComponentJsx } from "./image-jsx.js";
 
 // Bitflags used by MDXEditor's `currentFormat$`. Mirrors `FormatConstants.ts`
 // inside @mdxeditor/editor (not exported, so we duplicate).
@@ -373,23 +369,7 @@ export function InsertImageComponentButton(
             else console.error(e);
             return;
         }
-        insertJsx({
-            kind: "flow",
-            name: IMAGE_COMPONENT_NAME,
-            // String attributes only — hagaki/react's <Image> coerces
-            // width/height back to numbers.
-            props: {
-                imageId: attrs.id,
-                ...(attrs.blurhash
-                    ? { blurHash64: blurhashToBase64(attrs.blurhash) }
-                    : {}),
-                ...(attrs.width != null ? { width: String(attrs.width) } : {}),
-                ...(attrs.height != null
-                    ? { height: String(attrs.height) }
-                    : {}),
-                alt: attrs.alt ?? "",
-            },
-        });
+        insertJsx(imageComponentJsx(attrs));
     };
 
     return (

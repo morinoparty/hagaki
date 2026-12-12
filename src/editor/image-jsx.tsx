@@ -1,6 +1,10 @@
 "use client";
 
-import type { JsxComponentDescriptor, JsxEditorProps } from "@mdxeditor/editor";
+import type {
+    JsxComponentDescriptor,
+    JsxEditorProps,
+    JsxProperties,
+} from "@mdxeditor/editor";
 import { useLexicalNodeRemove } from "@mdxeditor/editor";
 import {
     type CSSProperties,
@@ -11,6 +15,7 @@ import {
     useSyncExternalStore,
 } from "react";
 import { blurhashToDataUrl } from "../markdown/blurhash-data-url.js";
+import { blurhashToBase64 } from "../markdown/blurhash64.js";
 import {
     IMAGE_COMPONENT_NAME,
     type ImageComponentAttrs,
@@ -41,6 +46,29 @@ export interface ImageComponentContextValue {
 export const ImageComponentContext = createContext<ImageComponentContextValue>(
     {},
 );
+
+/** `insertJsx$` payload for an `<Image />` flow component. */
+export function imageComponentJsx(attrs: ImageComponentAttrs): {
+    kind: "flow";
+    name: string;
+    props: JsxProperties;
+} {
+    return {
+        kind: "flow",
+        name: IMAGE_COMPONENT_NAME,
+        // String attributes only — hagaki/react's <Image> coerces
+        // width/height back to numbers.
+        props: {
+            imageId: attrs.id,
+            ...(attrs.blurhash
+                ? { blurHash64: blurhashToBase64(attrs.blurhash) }
+                : {}),
+            ...(attrs.width != null ? { width: String(attrs.width) } : {}),
+            ...(attrs.height != null ? { height: String(attrs.height) } : {}),
+            alt: attrs.alt ?? "",
+        },
+    };
+}
 
 export interface ImageComponentConfig {
     /**
