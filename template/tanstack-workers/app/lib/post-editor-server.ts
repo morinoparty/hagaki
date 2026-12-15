@@ -97,9 +97,9 @@ export const commitPostFn = createServerFn({ method: "POST" })
     .validator((input: CommitPostInput) => input)
     .handler(async ({ data }) => {
         await requireSession();
-        // Committer は userinfo 由来の OIDC sub + preferred_username
+        // Committer はプロバイダのプロフィール由来の ID + 表示名
         // (session.user.id は DB-less では不安定なため使わない —
-        // lib/committer.ts)。sub が hagaki の userId になる。
+        // lib/committer.ts)。その ID が hagaki の userId になる。
         const committer = await resolveCommitter();
         const client = await getHagakiClient();
         try {

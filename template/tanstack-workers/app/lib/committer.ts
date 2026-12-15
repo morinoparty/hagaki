@@ -1,6 +1,10 @@
-import { env } from "cloudflare:workers";
 import type { Committer } from "@morinoparty/hagaki";
-import { committerFromBetterAuth } from "@morinoparty/hagaki/auth/better-auth";
+import {
+    committerFromBetterAuth,
+    type MappedOAuthUser,
+    mapOAuthProfile,
+    type OAuthProfile,
+} from "@morinoparty/hagaki/auth/better-auth";
 import { getRequest } from "@tanstack/react-start/server";
 import { getAuth } from "./auth";
 
@@ -9,35 +13,52 @@ import { getAuth } from "./auth";
  *
  * DB-less 構成の better-auth では `session.user.id` は内部生成 ID で、
  * isolate が変わるたびに別ユーザー扱いになる。そのため Committer の
- * キーには使わず、OIDC プロバイダの userinfo から得た `sub` と
- * `preferred_username` を使う。`sub` がそのまま hagaki のユーザー ID
- * (履歴の `userId`、frontmatter の `editor`) になる:
+ * キーには使わず、プロバイダのプロフィールから得た安定した ID を使う。
+ * このテンプレートの例 (GitHub) では数値の `id` と `login` で、`id` が
+ * そのまま hagaki のユーザー ID (履歴の `userId`、frontmatter の `editor`)
+ * になる:
  *
  *   getAccessToken()
- *     → GET <userinfo endpoint> (Bearer)
- *     → committer "<preferred_username> (<sub>)" <<sub>+<preferred_username>@users.noreply.morino.party>
+ *     → GET https://api.github.com/user (Bearer)
+ *     → mapOAuthProfile(profile, { idClaims: ["id"], nameClaims: ["login"] })
+ *     → committer "<login> (<id>)" <<id>+<login>@users.noreply.github.com>
  *
- * プロバイダ (このテンプレートでは MineAuth) は lib/auth.ts の設定だけで、
- * ここは OIDC の標準クレームしか見ない。
+ * プロバイダを替える場合は lib/auth.ts の設定と、ここの PROFILE_URL /
+ * mapOAuthProfile のクレーム名を差し替える。
  */
 
-interface OidcIdentity {
-    /** OIDC `sub` — プロバイダ内で安定したユーザー ID。 */
-    sub: string;
-    /** OIDC `preferred_username` — 表示名。 */
-    preferredUsername: string;
-}
+const PROFILE_URL = "https://api.github.com/user";
 
-// userinfo 2 段目 fetch の結果キャッシュ(isolate ローカル)。アクセス
+// プロフィール fetch の結果キャッシュ(isolate ローカル)。アクセス
 // トークンをキーにすることで、同一セッションからの連続保存で毎回
-// 2 段 fetch が走るのを避ける。
+// fetch が走るのを避ける。
 const profileCache = new Map<
     string,
-    { profile: OidcIdentity; expiresAt: number }
+    { user: MappedOAuthUser; expiresAt: number }
 >();
 const PROFILE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export async function resolveCommitter(): Promise<Committer> {
+    const user = await resolveGitHubUser();
+    // プロバイダの ID を session.user.id の代わりに渡す。committer 名は
+    // "<name> (<id>)" になり、hagaki が履歴から userId として読み戻す。
+    const committer = committerFromBetterAuth(
+        { user: { id: user.id, name: user.name } },
+        {
+            defaultEmail: `${user.id}+${user.name}@users.noreply.github.com`,
+        },
+    );
+    if (!committer) {
+        throw new Error("committer: could not build committer from profile");
+    }
+    return committer;
+}
+
+/**
+ * サインイン中の GitHub ユーザー (`id` / `login`)。lib/auth-server.ts の
+ * 許可リストの確認にも使う。
+ */
+export async function resolveGitHubUser(): Promise<MappedOAuthUser> {
     const auth = await getAuth();
     const tokenResult = await auth.api.getAccessToken({
         // DB-less: the linked account lives in the account cookie.
@@ -49,54 +70,39 @@ export async function resolveCommitter(): Promise<Committer> {
         throw new Error("committer: OAuth access token unavailable");
     }
 
-    const profile = await fetchProfile(accessToken);
-    // `sub` を session.user.id の代わりに渡す。committer 名は
-    // "<name> (<sub>)" になり、hagaki が履歴から userId として読み戻す。
-    const committer = committerFromBetterAuth(
-        { user: { id: profile.sub, name: profile.preferredUsername } },
-        {
-            defaultEmail: `${profile.sub}+${profile.preferredUsername}@users.noreply.morino.party`,
-        },
-    );
-    if (!committer) {
-        throw new Error("committer: could not build committer from userinfo");
-    }
-    return committer;
+    return fetchUser(accessToken);
 }
 
-async function fetchProfile(accessToken: string): Promise<OidcIdentity> {
+async function fetchUser(accessToken: string): Promise<MappedOAuthUser> {
     const now = Date.now();
     const cached = profileCache.get(accessToken);
-    if (cached && cached.expiresAt > now) return cached.profile;
+    if (cached && cached.expiresAt > now) return cached.user;
 
-    const response = await fetch(`${env.MAIN_SERVER_URL}/oauth2/userinfo`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
+    const response = await fetch(PROFILE_URL, {
+        headers: {
+            Authorization: `Bearer ${accessToken}`,
+            Accept: "application/vnd.github+json",
+            // The GitHub API rejects requests without a User-Agent.
+            "User-Agent": "hagaki-template",
+        },
     });
     if (!response.ok) {
-        throw new Error(
-            `committer: userinfo fetch failed (${response.status})`,
-        );
+        throw new Error(`committer: profile fetch failed (${response.status})`);
     }
-    const data = (await response.json()) as {
-        sub?: string;
-        preferred_username?: string;
-    };
-    if (!data.sub || !data.preferred_username) {
-        throw new Error(
-            "committer: userinfo is missing sub / preferred_username",
-        );
+    const user = mapOAuthProfile((await response.json()) as OAuthProfile, {
+        idClaims: ["id"],
+        nameClaims: ["login"],
+    });
+    if (!user.id || !user.name) {
+        throw new Error("committer: profile is missing id / login");
     }
 
-    const profile: OidcIdentity = {
-        sub: data.sub,
-        preferredUsername: data.preferred_username,
-    };
     for (const [key, value] of profileCache) {
         if (value.expiresAt <= now) profileCache.delete(key);
     }
     profileCache.set(accessToken, {
-        profile,
+        user,
         expiresAt: now + PROFILE_CACHE_TTL_MS,
     });
-    return profile;
+    return user;
 }

@@ -15,6 +15,7 @@ GitHub のリポジトリをコンテンツの保存先として、記事の読�
 - **エディタ** (`hagaki/editor`) - `@mdxeditor/editor` を薄く包んだ headless な React コンポーネント (`HagakiEditor`)。スタイルは持たず、`className` で指定する
 - **画像** (`hagaki/image`, `hagaki/pending-images`) - ブラウザで AVIF にエンコードし、保存するまではタブのメモリに置く。保存時に本文と同じコミットへ入れる
 - **CLI** (`hagaki generate`) - コンテンツリポジトリの manifest (`article/<uuid>/info.json` / `article.json` / `slug-index.json` / `categories.json`) を生成する
+- **検索** (`hagaki/search`) - 記事から FlexSearch / MiniSearch 向けの検索ドキュメント配列を作る。本文のプレーンテキスト抽出と、辞書なしの日本語トークナイザ (bigram) を含む
 - **配信 worker** (`hagaki/content-worker`) - Workers Static Assets の前段に置く Hono アプリ。下書き (`draft: true`) の記事への直接アクセスを 404 にする
 
 利用例:
@@ -32,6 +33,7 @@ client の読み取り先は「配信済み (CDN)」と「リポジトリ (GitHu
 ### コンテンツフォーマット
 
 - 記事は `content/article/<uuid>/index.mdx` (frontmatter + MDX)、画像は `content/article/<uuid>/assets/<imageId>.avif`、カテゴリは `content/categories/<slug>.json` です。
+- `article` / `index.mdx` / `assets` / manifest の名前は `ContentLayout` (`src/api/layout.ts`) の既定値です。client、`hagaki generate`、配信 worker、`<Image>` の URL がすべて同じ layout を読みます。パスを組み立てるときは名前を直書きせず layout から取ってください。既定値は変えないでください (既存のコンテンツの生成物が変わるため)。
 - `slug` は変わりうるが `uuid` は不変なので、パスは常に uuid ベースです。
 - 下書きは frontmatter の `draft: true` で表し、manifest や slug-index に載りません。
 - フォーマットの詳細は `sample/README.md` を参照してください。フォーマットを変える場合は `sample/README.md` も合わせて更新してください。
@@ -59,6 +61,7 @@ client の読み取り先は「配信済み (CDN)」と「リポジトリ (GitHu
 | `hagaki/image`            | `src/image.ts`                | エンコードはブラウザ、検証はどこでも |
 | `hagaki/markdown`         | `src/markdown.ts`             | どこでも                             |
 | `hagaki/pending-images`   | `src/pending-images.ts`       | ブラウザ                             |
+| `hagaki/search`           | `src/search.ts`               | どこでも                             |
 | `hagaki/auth/better-auth` | `src/auth/better-auth.ts`     | どこでも                             |
 | `hagaki/content-worker`   | `src/content-worker/index.ts` | Workers                              |
 | `hagaki` コマンド (bin)   | `src/cli/index.ts`            | Node.js                              |

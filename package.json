@@ -47,6 +47,10 @@
             "types": "./dist/pending-images.d.ts",
             "import": "./dist/pending-images.js"
         },
+        "./search": {
+            "types": "./dist/search.d.ts",
+            "import": "./dist/search.js"
+        },
         "./auth/better-auth": {
             "types": "./dist/auth/better-auth.d.ts",
             "import": "./dist/auth/better-auth.js"

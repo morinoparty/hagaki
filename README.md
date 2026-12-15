@@ -314,8 +314,8 @@ hagaki が扱うユーザーの識別子は、認証ライブラリが返す安�
   すべてこの ID で揃う。
 - DB を持たない構成では、ログインのたびに ID が変わらないよう、プロバイダの
   ID を `session.user.id` に使う (`mapOAuthProfile` を参照)。テンプレートのように
-  `session.user.id` を使わず OIDC の `sub` を直接 committer に渡してもよい。
-  その場合は `sub` がユーザー ID になる。
+  `session.user.id` を使わずプロバイダの ID (GitHub の `id` など) を直接
+  committer に渡してもよい。その場合はその ID がユーザー ID になる。
 
 ```ts
 import { userIdFromSession } from "@morinoparty/hagaki/auth/better-auth";
@@ -381,7 +381,7 @@ hagaki が知らない frontmatter のキー (`tags`、`lang` など) は
 コンテンツリポジトリは hagaki を依存に入れ、CLI で生成物を作る。
 
 ```sh
-hagaki generate [--content-dir ./content]
+hagaki generate [--content-dir ./content] [--layout layout.json]
 ```
 
 `article/<uuid>/info.json` / `article.json` / `slug-index.json` /
@@ -394,6 +394,37 @@ Actions では `fetch-depth: 0` で checkout する。
 以前の `generate` では二重にエンコードされたキー (`%25e3%2581%2582`) になっていたが、
 今後は `%E3%81%82` になり、記事の URL が変わる。`posts.getBySlug` は古いキーも
 受け付けるので、古いリンクは引き続き同じ記事を返す。
+
+## コンテンツのレイアウト
+
+コンテンツディレクトリ内の名前は `ContentLayout` 1 つで決まる。既定値は
+これまでと同じで、指定しなければ生成物も URL も変わらない。
+
+| キー                 | 既定値            | 内容                       |
+| -------------------- | ----------------- | -------------------------- |
+| `postsDir`           | `article`         | 記事ディレクトリを置く場所 |
+| `postFile`           | `index.mdx`       | 記事本体のファイル名       |
+| `assetsDir`          | `assets`          | 記事の画像ディレクトリ     |
+| `postsManifest`      | `article.json`    | 全記事 manifest            |
+| `slugIndex`          | `slug-index.json` | slug → uuid                |
+| `categoriesManifest` | `categories.json` | 全カテゴリ manifest        |
+
+既定以外にするときは、同じ値を 4 か所すべてに渡す (どれかが既定のままだと、
+保存先・生成物・配信・画像 URL が食い違う)。各値は 1 つのパスセグメント
+(`[A-Za-z0-9._-]`) に限る。
+
+```ts
+// layout.json — hagaki generate --layout layout.json
+// { "postsDir": "posts", "postFile": "post.mdx", "assetsDir": "media" }
+import layout from "./layout.json";
+
+createHagakiClient({ github, content, layout }); // contentPath の既定は content/<postsDir>
+createContentApp({ layout }); // runWorkerFirst も ["/posts/*"] にする
+<HagakiImageConfig articleId={post.uuid} cdnBaseUrl={cdnBaseUrl} layout={layout}>
+```
+
+`github.contentPath` を指定した場合は、リポジトリ上の記事ディレクトリとして
+そのまま使う (ファイル名は `layout` から決まる)。
 
 ## 配信 worker (`hagaki/content-worker`)
 
@@ -416,6 +447,8 @@ export default defineConfig({
         compatibilityDate: "2026-10-01",
         entrypoint: "src/index.ts",
         workersDev: true,
+        // layout.postsDir と合わせる。ここに入らないパスは worker を通らず、
+        // 下書きもそのまま配信される。
         assets: { runWorkerFirst: ["/article/*"] },
         env: { ASSETS: bindings.assets() },
     },
@@ -424,11 +457,45 @@ export default defineConfig({
 
 一式は [`template/content-worker`](./template/content-worker) にある。
 
+## 検索インデックス (`hagaki/search`)
+
+`posts.list()` / `posts.getByUuid()` の結果から、FlexSearch / MiniSearch に
+そのまま渡せる検索ドキュメントの配列を作る。どこでも動くので、ビルド時に
+JSON を書き出して CDN で配信できる。
+
+```ts
+import { buildSearchDocuments, tokenize } from "@morinoparty/hagaki/search";
+
+const posts = await Promise.all(
+    (await hagaki.posts.list()).map((p) => hagaki.posts.getByUuid(p.uuid)),
+);
+const docs = buildSearchDocuments(posts.filter((p) => p !== null));
+// [{ id: uuid, slug, title, description?, category?, updated, body, terms }]
+```
+
+- `body` は本文のプレーンテキスト (`extractPlainText`)。マークダウン記法、
+  `<Image />` などの JSX、`{式}`、生 HTML、`:::note` / `::img{…}` などの
+  directive の記法を落とし、中の文字は残す。MDX として読めない本文は
+  プレーンなマークダウンとして読む。
+- `terms` はタイトル・説明・本文をトークナイズした語を空白でつないだもの。
+  検索ライブラリでは `terms` を空白区切りで索引し、検索語も同じトークナイザ
+  (`tokenize`) で分割する。
+- 既定の `tokenize` は辞書なし。NFKC 正規化と小文字化のあと文字種
+  (漢字 / ひらがな / カタカナ / 英数字) で区切り、日本語は 2 文字ずつ
+  (bigram) に分ける。1 文字の検索語は 1 文字だけの語にしか当たらない
+  (`猫` で `子猫` は見つからない)。TinySegmenter などを使うなら
+  `{ tokenizer }` で差し替える。
+- `draft: true` の記事は含めない。
+
+ビルド時に `search-index.json` を作る例は
+[`template/content-worker/scripts/search-index.mjs`](./template/content-worker/scripts/search-index.mjs)。
+
 ## 本文の画像 URL (`hagaki/react`)
 
 `<Image>` の既定の URL は CDN 上のコミット済みの画像
 `<cdnBaseUrl>/article/<articleId>/assets/<imageId>.avif` (`defaultImageUrl`)。
 `cdnBaseUrl` は `HagakiImageConfig` に渡す (省略時はルート相対)。
+既定以外のレイアウトでは `layout` も渡す。
 
 ```tsx
 <HagakiImageConfig articleId={post.uuid} cdnBaseUrl={cdnBaseUrl}>
@@ -450,6 +517,7 @@ export default defineConfig({
 | `hagaki/image`            | AVIF エンコードと blurhash (`processImage` など)、`validateAvifUpload` | エンコードはブラウザ、検証はどこでも |
 | `hagaki/markdown`         | `<Image />` の組み立て・抽出、画像パスの差分、blurhash ユーティリティ  | どこでも                             |
 | `hagaki/pending-images`   | 保存前の画像を置くメモリ上のストア                                     | ブラウザ                             |
+| `hagaki/search`           | `buildSearchDocuments` / `extractPlainText` / `tokenize` (検索用)      | どこでも                             |
 | `hagaki/auth/better-auth` | `committerFromBetterAuth`、`userIdFromSession`、`mapOAuthProfile`      | どこでも                             |
 | `hagaki/content-worker`   | `createContentApp`                                                     | Workers                              |
 

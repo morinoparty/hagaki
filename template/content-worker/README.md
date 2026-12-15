@@ -10,6 +10,7 @@
 cloudflare.config.ts   # Worker の定義 (名前、workers.dev、ASSETS binding、runWorkerFirst)
 wrangler.config.ts     # cf build / cf dev が使う Wrangler bundler の設定 (build.command = hagaki generate, assetsDirectory)
 src/index.ts           # createContentApp() — 下書きの遮断だけを担当
+scripts/search-index.mjs # hagaki/search で search-index.json を生成
 content/
 ├── article/<uuid>/
 │   ├── index.mdx      # 記事本体 (frontmatter 必須: slug, uuid)
@@ -18,11 +19,12 @@ content/
 ├── categories/        # カテゴリ JSON
 ├── article.json       # ← hagaki generate が生成
 ├── slug-index.json    # ← 同上 (slug → uuid)
+├── search-index.json  # ← scripts/search-index.mjs が生成 (検索ドキュメント)
 └── categories.json    # ← 同上
 ```
 
 生成物の `*.json` は git 管理外。`cf dev` / `cf build` が `wrangler.config.ts` の
-`build.command` で毎回 `hagaki generate` を実行する (単体で作るなら `pnpm run generate`)。`info.json` の履歴は frontmatter の
+`build.command` で毎回 `hagaki generate` と `scripts/search-index.mjs` を実行する (単体で作るなら `pnpm run generate`)。`info.json` の履歴は frontmatter の
 `modified` と git のコミット履歴をマージしたものなので、浅い clone では git の分が欠ける。
 
 配信 URL は `https://hagaki-content.<subdomain>.workers.dev`
@@ -36,6 +38,7 @@ content/
 | `/article/<uuid>/info.json`     | 記事メタデータ                           |
 | `/article/<uuid>/assets/<file>` | 記事の画像                               |
 | `/categories.json`              | カテゴリ一覧                             |
+| `/search-index.json`            | 検索ドキュメント (`hagaki/search`)       |
 
 ## ローカル開発
 
