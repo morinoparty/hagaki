@@ -16,16 +16,11 @@ const getSessionFn = createServerFn({ method: "GET" }).handler(async () => {
 
 const signInFn = createServerFn({ method: "POST" }).handler(async () => {
     const auth = await getAuth();
-    // better-auth 1.7: genericOAuth providers sign in through the standard
-    // social endpoint (callback: `/api/auth/callback/MineAuth`).
+    // Callback: `/api/auth/callback/github` (see lib/auth.ts).
     const result = await auth.api.signInSocial({
-        body: {
-            provider: "MineAuth",
-            callbackURL: "/",
-            scopes: ["openid", "profile", "email", "roles"],
-        },
+        body: { provider: "github", callbackURL: "/" },
     });
-    if (!result.url) throw new Error("MineAuth sign-in returned no URL");
+    if (!result.url) throw new Error("GitHub sign-in returned no URL");
     const redirectUrl = result.url;
     return { redirectUrl };
 });
@@ -86,11 +81,11 @@ function SignInPage() {
             ) : (
                 <>
                     <p className="text-muted-foreground">
-                        記事の閲覧は誰でもできますが、編集・保存には MineAuth
+                        記事の閲覧は誰でもできますが、編集・保存には GitHub
                         でのサインインが必要です。
                     </p>
                     <Button type="button" disabled={busy} onClick={onSignIn}>
-                        {busy ? "リダイレクト中…" : "MineAuth でサインイン"}
+                        {busy ? "リダイレクト中…" : "GitHub でサインイン"}
                     </Button>
                 </>
             )}

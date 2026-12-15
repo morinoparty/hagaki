@@ -27,6 +27,7 @@ import {
     type RepoEntry,
     type RepoFile,
 } from "./files.js";
+import { type ContentLayout, resolveContentLayout } from "./layout.js";
 import { postImagePaths, type SavePostOptions, savePost } from "./posts.js";
 import {
     type CommitFilesInput,
@@ -49,10 +50,20 @@ export interface HagakiConfig {
         owner: string;
         repo: string;
         branch?: string;
+        /**
+         * Repo directory holding the post directories. Defaults to
+         * `content/<layout.postsDir>` (`content/article`).
+         */
         contentPath?: string;
         auth: AuthToken;
     };
     content?: ContentConfig;
+    /**
+     * Names inside the content directory, shared with `hagaki generate`,
+     * the content worker and `<HagakiImageConfig>`. Unset keys keep the
+     * defaults (see {@link ContentLayout}).
+     */
+    layout?: Partial<ContentLayout>;
     fetch?: typeof fetch;
 }
 
@@ -159,8 +170,9 @@ async function resolveAuth(auth: AuthToken): Promise<string> {
 
 export function createHagakiClient(config: HagakiConfig): HagakiClient {
     const branch = config.github.branch ?? "main";
+    const layout = resolveContentLayout(config.layout);
     const contentPath = (
-        config.github.contentPath ?? "content/article"
+        config.github.contentPath ?? `content/${layout.postsDir}`
     ).replace(/\/$/, "");
     const fetchImpl: typeof fetch =
         config.fetch ?? globalThis.fetch.bind(globalThis);
@@ -172,7 +184,7 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
 
     /** Repository path of a post's body. */
     function postPath(uuid: string): string {
-        return `${contentPath}/${uuid}/index.mdx`;
+        return `${contentPath}/${uuid}/${layout.postFile}`;
     }
 
     async function filesDeps() {
@@ -214,7 +226,7 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
         for (const p of paths) {
             if (!p.startsWith(prefix)) continue;
             const [dir, file, ...deeper] = p.slice(prefix.length).split("/");
-            if (dir && file === "index.mdx" && deeper.length === 0) {
+            if (dir && file === layout.postFile && deeper.length === 0) {
                 uuids.push(dir);
             }
         }
@@ -225,19 +237,19 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
         posts: {
             async list(options) {
                 return listPosts(
-                    { config: requireContent(), fetchImpl },
+                    { config: requireContent(), fetchImpl, layout },
                     options,
                 );
             },
             async getBySlug(slug) {
                 return fetchPostBySlug(
-                    { config: requireContent(), fetchImpl },
+                    { config: requireContent(), fetchImpl, layout },
                     slug,
                 );
             },
             async getByUuid(uuid) {
                 return fetchPostByUuid(
-                    { config: requireContent(), fetchImpl },
+                    { config: requireContent(), fetchImpl, layout },
                     uuid,
                 );
             },
@@ -245,16 +257,21 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
             async getForEdit(ref) {
                 return getPostForEdit(
                     {
-                        content: { config: requireContent(), fetchImpl },
+                        content: {
+                            config: requireContent(),
+                            fetchImpl,
+                            layout,
+                        },
                         files: await filesDeps(),
                         contentPath,
+                        postFile: layout.postFile,
                     },
                     ref,
                 );
             },
             async isSlugTaken(slug, options) {
                 const owner = await findUuidBySlug(
-                    { config: requireContent(), fetchImpl },
+                    { config: requireContent(), fetchImpl, layout },
                     slug,
                 );
                 return (
@@ -300,7 +317,7 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
                 );
             },
             imagePaths(uuid) {
-                return postImagePaths(contentPath, uuid);
+                return postImagePaths(contentPath, uuid, layout);
             },
             async save(post, options) {
                 const octokit = await getOctokit();
@@ -312,10 +329,11 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
                             repo: config.github.repo,
                             branch,
                             contentPath,
+                            layout,
                         },
                         findSlugOwner: async (slug) =>
                             findUuidBySlug(
-                                { config: requireContent(), fetchImpl },
+                                { config: requireContent(), fetchImpl, layout },
                                 slug,
                             ),
                     },
@@ -326,7 +344,11 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
         },
         categories: {
             async list() {
-                return listCategories({ config: requireContent(), fetchImpl });
+                return listCategories({
+                    config: requireContent(),
+                    fetchImpl,
+                    layout,
+                });
             },
         },
         files: {

@@ -5,6 +5,11 @@ import type { ImagePathConfig } from "../markdown/images.js";
 import { isUuid } from "../uuid.js";
 import { parseEditorList, parseExtraFrontmatter } from "./content.js";
 import { stringifyFrontmatter } from "./frontmatter.js";
+import {
+    type ContentLayout,
+    DEFAULT_CONTENT_LAYOUT,
+    postAssetsUrlPrefix,
+} from "./layout.js";
 import { safeDecode, toUrlSlug } from "./slug.js";
 import {
     base64ToBytes,
@@ -22,10 +27,12 @@ export interface GitHubRepoConfig {
     repo: string;
     branch: string;
     /**
-     * Repo directory holding article subdirectories. Each article lives at
-     * `${contentPath}/<uuid>/index.mdx`. Defaults to `content/article`.
+     * Repo directory holding post subdirectories. Each post lives at
+     * `${contentPath}/<uuid>/<layout.postFile>`.
      */
     contentPath: string;
+    /** File names inside a post directory. Defaults to the default layout. */
+    layout?: ContentLayout;
 }
 
 function assertUuid(value: unknown, what: string): asserts value is string {
@@ -35,18 +42,19 @@ function assertUuid(value: unknown, what: string): asserts value is string {
 }
 
 /**
- * Where a post's images live: `<contentPath>/<uuid>/assets/` in the
- * repository and `/article/<uuid>/assets/` on the CDN. Feed it to
+ * Where a post's images live: `<contentPath>/<uuid>/<assetsDir>/` in the
+ * repository and `/<postsDir>/<uuid>/<assetsDir>/` on the CDN. Feed it to
  * `extractRepoImagePaths` / `diffRemovedImagePaths` from `hagaki/markdown`.
  */
 export function postImagePaths(
     contentPath: string,
     uuid: string,
+    layout: ContentLayout = DEFAULT_CONTENT_LAYOUT,
 ): ImagePathConfig {
     assertUuid(uuid, "post uuid");
     return {
-        urlPrefix: `/article/${uuid}/assets/`,
-        repoDir: `${trimSlash(contentPath)}/${uuid}/assets/`,
+        urlPrefix: postAssetsUrlPrefix(layout, uuid),
+        repoDir: `${trimSlash(contentPath)}/${uuid}/${layout.assetsDir}/`,
     };
 }
 
@@ -155,8 +163,9 @@ export async function savePost(
     // rejected save writes nothing.
     assertUuid(form.uuid, "post uuid");
     const postDir = `${trimSlash(repo.contentPath)}/${form.uuid}`;
-    const filePath = `${postDir}/index.mdx`;
-    const assetsDir = `${postDir}/assets/`;
+    const layout = repo.layout ?? DEFAULT_CONTENT_LAYOUT;
+    const filePath = `${postDir}/${layout.postFile}`;
+    const assetsDir = `${postDir}/${layout.assetsDir}/`;
     // Same normalization as `hagaki generate`, so the stored slug is the
     // slug-index key.
     const slug = toUrlSlug(form.slug);

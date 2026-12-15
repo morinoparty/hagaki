@@ -9,6 +9,7 @@ import {
 } from "../api/content.js";
 import { summarizeEditors } from "../api/editors.js";
 import { parseFrontmatter } from "../api/frontmatter.js";
+import { type ContentLayout, resolveContentLayout } from "../api/layout.js";
 import { toUrlSlug } from "../api/slug.js";
 import type {
     ArticleInfo,
@@ -58,6 +59,7 @@ function importedHistory(data: Record<string, unknown>): HistoryEntry[] {
  */
 async function gitHistory(
     contentDir: string,
+    postsDir: string,
     articleDirName: string,
 ): Promise<HistoryEntry[]> {
     try {
@@ -67,7 +69,7 @@ async function gitHistory(
                 "log",
                 "--format=%H%x09%aI%x09%an",
                 "--",
-                path.join("article", articleDirName),
+                path.join(postsDir, articleDirName),
             ],
             { cwd: contentDir },
         );
@@ -93,7 +95,8 @@ async function gitHistory(
 }
 
 /**
- * Scan `<contentDir>/article/<uuid>/index.mdx` and emit:
+ * Scan `<contentDir>/article/<uuid>/index.mdx` (names from `layout`) and
+ * emit:
  *   - `article/<uuid>/info.json` — per-article metadata with the merged
  *     history (frontmatter `modified` + git commits) baked in
  *   - `article.json`  — manifest of every article (info minus `history`, plus
@@ -105,8 +108,9 @@ async function gitHistory(
  * only changes the manifests — but stay out of `article.json` and
  * `slug-index.json`; the content worker blocks their `article/<uuid>/` files.
  */
-async function generateArticleLists(contentDir: string) {
-    const articleDir = path.join(contentDir, "article");
+async function generateArticleLists(contentDir: string, layout: ContentLayout) {
+    const { postFile } = layout;
+    const articleDir = path.join(contentDir, layout.postsDir);
     await ensureDir(articleDir);
     const entries = await fs.readdir(articleDir, { withFileTypes: true });
     const manifest: ArticleSummary[] = [];
@@ -114,32 +118,32 @@ async function generateArticleLists(contentDir: string) {
     let drafts = 0;
     for (const entry of entries) {
         if (!entry.isDirectory()) continue;
-        const indexPath = path.join(articleDir, entry.name, "index.mdx");
+        const indexPath = path.join(articleDir, entry.name, postFile);
         let raw: string;
         try {
             raw = await fs.readFile(indexPath, "utf-8");
         } catch {
-            console.warn(`skip ${entry.name}: missing index.mdx`);
+            console.warn(`skip ${entry.name}: missing ${postFile}`);
             continue;
         }
         const { data } = parseFrontmatter(raw);
         if (!data.uuid) {
-            console.warn(`uuid missing in ${entry.name}/index.mdx`);
+            console.warn(`uuid missing in ${entry.name}/${postFile}`);
         } else if (String(data.uuid) !== entry.name) {
             // The worker and getPostByUuid serve `article/<dir>/`, so the
             // directory name is the uuid that counts; the frontmatter value
             // is only reported, never trusted for the manifests.
             console.warn(
-                `uuid mismatch in ${entry.name}/index.mdx: frontmatter uuid "${data.uuid}" differs from its directory name; using the directory name`,
+                `uuid mismatch in ${entry.name}/${postFile}: frontmatter uuid "${data.uuid}" differs from its directory name; using the directory name`,
             );
         }
         if (!data.slug) {
-            console.warn(`slug missing in ${entry.name}/index.mdx`);
+            console.warn(`slug missing in ${entry.name}/${postFile}`);
         }
 
         const history = [
             ...importedHistory(data),
-            ...(await gitHistory(contentDir, entry.name)),
+            ...(await gitHistory(contentDir, layout.postsDir, entry.name)),
         ].sort((a, b) => a.date.localeCompare(b.date));
 
         // Bake the post's option values in too: without them a listing built
@@ -183,10 +187,10 @@ async function generateArticleLists(contentDir: string) {
         manifest.push({ ...summary, editors: summarizeEditors(history) });
         slugIndex[info.slug] = info.uuid;
     }
-    await writeJson(path.join(contentDir, "article.json"), manifest);
-    await writeJson(path.join(contentDir, "slug-index.json"), slugIndex);
+    await writeJson(path.join(contentDir, layout.postsManifest), manifest);
+    await writeJson(path.join(contentDir, layout.slugIndex), slugIndex);
     console.info(
-        `article.json: ${manifest.length} posts${drafts > 0 ? ` (${drafts} drafts excluded)` : ""}`,
+        `${layout.postsManifest}: ${manifest.length} posts${drafts > 0 ? ` (${drafts} drafts excluded)` : ""}`,
     );
 }
 
@@ -196,7 +200,10 @@ async function generateArticleLists(contentDir: string) {
  * and a stale one from an earlier run is removed; `categories.list()` reads
  * the resulting 404 as `[]`.
  */
-async function generateCategoriesList(contentDir: string) {
+async function generateCategoriesList(
+    contentDir: string,
+    manifestName: string,
+) {
     const categoriesDir = path.join(contentDir, "categories");
     const files = await fs.readdir(categoriesDir).catch((e: unknown) => {
         if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
@@ -209,24 +216,29 @@ async function generateCategoriesList(contentDir: string) {
         categories.push(JSON.parse(raw));
     }
     if (categories.length === 0) {
-        await fs.rm(path.join(contentDir, "categories.json"), { force: true });
-        console.info("categories.json: skipped (no categories)");
+        await fs.rm(path.join(contentDir, manifestName), { force: true });
+        console.info(`${manifestName}: skipped (no categories)`);
         return;
     }
-    await writeJson(path.join(contentDir, "categories.json"), categories);
-    console.info(`categories.json: ${categories.length} categories`);
+    await writeJson(path.join(contentDir, manifestName), categories);
+    console.info(`${manifestName}: ${categories.length} categories`);
 }
 
 /**
- * Generate every manifest for a hagaki content directory. Throws when
- * `contentDir` is not an existing directory, so a mistyped `--content-dir`
- * fails instead of producing empty manifests.
+ * Generate every manifest for a hagaki content directory, with the names
+ * from `layout` (defaults: {@link ContentLayout}). Throws when `contentDir`
+ * is not an existing directory, so a mistyped `--content-dir` fails instead
+ * of producing empty manifests.
  */
-export async function generateManifests(contentDir: string) {
+export async function generateManifests(
+    contentDir: string,
+    layout?: Partial<ContentLayout>,
+) {
+    const resolved = resolveContentLayout(layout);
     const stat = await fs.stat(contentDir).catch(() => null);
     if (!stat?.isDirectory()) {
         throw new Error(`content directory not found: ${contentDir}`);
     }
-    await generateArticleLists(contentDir);
-    await generateCategoriesList(contentDir);
+    await generateArticleLists(contentDir, resolved);
+    await generateCategoriesList(contentDir, resolved.categoriesManifest);
 }

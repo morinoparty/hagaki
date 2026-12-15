@@ -6,6 +6,7 @@ import {
     parsePostMarkdown,
 } from "./content.js";
 import { type FilesDeps, getFile } from "./files.js";
+import { DEFAULT_CONTENT_LAYOUT } from "./layout.js";
 import type { PostDetail } from "./types.js";
 
 /** Which post an editor route opens: `slug` from the path, `uuid` from `?uuid=`. */
@@ -49,8 +50,10 @@ export function createEmptyPost(ref: PostRef = {}): PostDetail {
 export interface GetForEditDeps {
     content: ContentFetcherDeps;
     files: FilesDeps;
-    /** Repo directory holding `<uuid>/index.mdx`, without a trailing `/`. */
+    /** Repo directory holding `<uuid>/<postFile>`, without a trailing `/`. */
     contentPath: string;
+    /** Post body file name. Defaults to `index.mdx`. */
+    postFile?: string;
 }
 
 /**
@@ -70,7 +73,10 @@ export async function getPostForEdit(
     // Repo paths are case-sensitive; uuids are minted lowercase.
     const knownUuid = isUuid(ref.uuid) ? ref.uuid.toLowerCase() : undefined;
     const readFile = (id: string) =>
-        getFile(deps.files, `${deps.contentPath}/${id}/index.mdx`);
+        getFile(
+            deps.files,
+            `${deps.contentPath}/${id}/${deps.postFile ?? DEFAULT_CONTENT_LAYOUT.postFile}`,
+        );
     let cdn: Awaited<ReturnType<typeof getPostByUuid>> = null;
     let uuid = knownUuid;
     let file: Awaited<ReturnType<typeof getFile>> = null;

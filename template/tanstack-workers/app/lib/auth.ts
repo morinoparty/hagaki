@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getRequest } from "@tanstack/react-start/server";
 import { betterAuth } from "better-auth";
-import { genericOAuth } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 
 // baseURL(= リクエストの origin)ごとに BetterAuth インスタンスをメモ化する。
@@ -28,32 +27,26 @@ async function buildAuth(baseURL: string) {
                 maxAge: 60 * 60 * 4,
             },
         },
+        // 例として GitHub OAuth App を使う (callback:
+        // `<origin>/api/auth/callback/github`)。他のプロバイダに替える
+        // 場合は、ここと lib/committer.ts のプロフィール取得を差し替える。
+        // GitHub の数値 ID は committer 解決に使い、hagaki の userId になる
+        // (session.user.id は DB-less では不安定なので git committer の
+        // キーにしない — lib/committer.ts)。
+        socialProviders: {
+            github: {
+                clientId: env.AUTH_GITHUB_CLIENT_ID,
+                clientSecret: env.AUTH_GITHUB_CLIENT_SECRET,
+            },
+        },
         plugins: [
-            genericOAuth({
-                config: [
-                    {
-                        providerId: "MineAuth",
-                        clientId: env.CLIENT_ID,
-                        // token_endpoint_auth_method: "none" のため空文字列
-                        clientSecret: "",
-                        pkce: true,
-                        discoveryUrl: `${env.MAIN_SERVER_URL}/.well-known/openid-configuration`,
-                        // roles / preferred_username を userinfo で受け取る
-                        // ため明示。sub (プロバイダのユーザー ID) は
-                        // committer 解決に使い、hagaki の userId になる
-                        // (session.user.id は DB-less では不安定なので
-                        // git committer のキーにしない — lib/committer.ts)。
-                        scopes: ["openid", "profile", "email", "roles"],
-                    },
-                ],
-            }),
             // Better Auth 公式の TanStack Start 向けクッキープラグイン(最後に置く)
             tanstackStartCookies(),
         ],
     });
 }
 
-// プラグイン(genericOAuth / tanstackStartCookies)のエンドポイント型を
+// プラグイン(tanstackStartCookies)のエンドポイント型を
 // 保つため、明示アノテーションではなく buildAuth の推論結果を使う。
 type Auth = Awaited<ReturnType<typeof buildAuth>>;
 

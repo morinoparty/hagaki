@@ -2,3 +2,4 @@
 # 本番は `cf deploy --secrets-file <file>` かダッシュボードで設定する。
 HAGAKI_GITHUB_TOKEN=
 AUTH_SECRET=
+AUTH_GITHUB_CLIENT_SECRET=
