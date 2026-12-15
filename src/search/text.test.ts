@@ -35,6 +35,16 @@ describe("extractPlainText", () => {
         );
     });
 
+    it("keeps prose that only looks like a directive", () => {
+        expect(extractPlainText("本文\n::before は疑似要素です")).toBe(
+            "本文\n::before は疑似要素です",
+        );
+        expect(extractPlainText("Use `std`::vector here")).toBe(
+            "Use std::vector here",
+        );
+        expect(extractPlainText("日本<br />東京\r\n次")).toBe("日本 東京\n次");
+    });
+
     it("falls back to plain markdown when the body isn't valid MDX", () => {
         expect(extractPlainText("a < b {oops")).toBe("a < b {oops");
     });

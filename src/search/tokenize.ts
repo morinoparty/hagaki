@@ -6,16 +6,19 @@ export type Tokenizer = (text: string) => string[];
 
 // One run per character class: CJK scripts are split apart from each other
 // (kanji / hiragana / katakana boundaries roughly follow word boundaries in
-// Japanese), everything else is a letters-and-digits word.
+// Japanese), everything else is a letters-and-digits word. The word class
+// excludes CJK so `GitHubの` splits into `github` + `の`.
 const RUN =
-    /\p{Script=Han}+|\p{Script=Hiragana}+|[\p{Script=Katakana}ー]+|[\p{L}\p{N}]+/gu;
+    /\p{Script=Han}+|\p{Script=Hiragana}+|[\p{Script=Katakana}ー]+|(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])[\p{L}\p{N}])+/gu;
 const CJK = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]/u;
 
 /**
  * Built-in tokenizer: NFKC-normalized and lowercased, split into runs by
  * character class. Latin / digit runs are kept as words; Japanese (CJK)
  * runs are cut into overlapping bigrams (a one-character run stays as is),
- * so substrings of a word match without a dictionary. Punctuation and
+ * so two-character-or-longer substrings of a run match without a
+ * dictionary; a one-character query only matches a one-character run
+ * (`猫` does not find `子猫`). Punctuation and
  * whitespace separate terms and are dropped.
  *
  * Pass your own {@link Tokenizer} (e.g. a TinySegmenter or kuromoji

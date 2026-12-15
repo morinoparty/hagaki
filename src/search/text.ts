@@ -6,12 +6,16 @@ import { unified } from "unified";
 interface MdNode {
     type: string;
     value?: string;
-    alt?: string | null;
     children?: MdNode[];
 }
 
-const mdxParser = unified().use(remarkParse).use(remarkMdx);
-const mdParser = unified().use(remarkParse);
+// Built per call, not at module level: a top-level `unified().use()` is a
+// side effect bundlers keep, which would drag the MDX parser into browser
+// bundles that only import `tokenize`.
+const parseMdx = (body: string) =>
+    unified().use(remarkParse).use(remarkMdx).parse(body) as MdNode;
+const parseMd = (body: string) =>
+    unified().use(remarkParse).parse(body) as MdNode;
 
 // Nodes whose content is never prose: JSX attributes / expressions / ESM
 // (never evaluated), raw HTML, images, link definitions.
@@ -42,11 +46,13 @@ const PHRASING_TYPES = new Set([
 ]);
 
 // shortcut: directives are matched as text (remark-directive is an optional
-// peer, so this "anywhere" entry can't parse them); `::name[label]{…}` /
-// `:::name` fence lines keep only the label and `:name[label]` becomes its
-// label. Upgrade to a real parse if directives grow beyond these forms.
+// peer, so this "anywhere" entry can't parse them); a line that is only
+// `::name[label]{…}` / `:::name` fence keeps only the label and
+// `:name[label]` becomes its label. A line with trailing prose (`::before は`)
+// is not a directive and is kept. Upgrade to a real parse if directives grow
+// beyond these forms.
 const DIRECTIVE_LINE =
-    /^[ \t]*:{2,}(?:[A-Za-z][\w-]*)?(?:\[([^\]\n]*)\])?.*$/gm;
+    /^[ \t]*:{2,}(?:[A-Za-z][\w-]*)?(?:\[([^\]\n]*)\]?)?(?:\{[^}\n]*\})?[ \t]*$/gm;
 const TEXT_DIRECTIVE = /(^|[^\w:]):[A-Za-z][\w-]*\[([^\]\n]*)\]/g;
 
 function stripDirectives(text: string): string {
@@ -59,6 +65,8 @@ function toText(node: MdNode): string {
     if (DROPPED_TYPES.has(node.type)) return "";
     if (node.type === "text") return stripDirectives(node.value ?? "");
     if (node.type === "break") return "\n";
+    // An empty inline element (`<br />`) still separates the words around it.
+    if (node.type === "mdxJsxTextElement" && !node.children?.length) return " ";
     // `code` / `inlineCode` keep their content: identifiers are searchable.
     if (node.value != null) return node.value;
     const sep = PHRASING_TYPES.has(node.type) ? "" : "\n";
@@ -78,11 +86,12 @@ function toText(node: MdNode): string {
  * article can't abort an index build.
  */
 export function extractPlainText(body: string): string {
+    const src = body.replace(/\r\n?/g, "\n");
     let tree: MdNode;
     try {
-        tree = mdxParser.parse(body) as MdNode;
+        tree = parseMdx(src);
     } catch {
-        tree = mdParser.parse(body) as MdNode;
+        tree = parseMd(src);
     }
     return toText(tree)
         .replace(/[ \t　]+/g, " ")

@@ -13,6 +13,18 @@ describe("tokenize", () => {
         ]);
     });
 
+    it("splits latin and digits from adjacent Japanese", () => {
+        expect(tokenize("GitHubのリポジトリ")).toEqual([
+            "github",
+            "の",
+            "リポ",
+            "ポジ",
+            "ジト",
+            "トリ",
+        ]);
+        expect(tokenize("2024年")).toEqual(["2024", "年"]);
+    });
+
     it("normalizes width and case", () => {
         expect(tokenize("ＨＡＧＡＫＩ１２３、ｶﾀ")).toEqual([
             "hagaki123",

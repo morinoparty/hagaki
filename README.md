@@ -431,7 +431,9 @@ const docs = buildSearchDocuments(posts.filter((p) => p !== null));
   (`tokenize`) で分割する。
 - 既定の `tokenize` は辞書なし。NFKC 正規化と小文字化のあと文字種
   (漢字 / ひらがな / カタカナ / 英数字) で区切り、日本語は 2 文字ずつ
-  (bigram) に分ける。TinySegmenter などを使うなら `{ tokenizer }` で差し替える。
+  (bigram) に分ける。1 文字の検索語は 1 文字だけの語にしか当たらない
+  (`猫` で `子猫` は見つからない)。TinySegmenter などを使うなら
+  `{ tokenizer }` で差し替える。
 - `draft: true` の記事は含めない。
 
 ビルド時に `search-index.json` を作る例は
