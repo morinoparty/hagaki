@@ -37,6 +37,8 @@ let calls: string[] = [];
 
 /** Blob sha the fake repository holds for `index.mdx` at the head. */
 let headSha: string | null = "head";
+/** When set, `updateRef` moves the head blob to this sha and fails. */
+let raceSha: string | undefined;
 
 /** Run `savePost` against a fake octokit that records the tree commit. */
 async function save(
@@ -74,6 +76,11 @@ async function save(
                 },
                 updateRef: async () => {
                     calls.push("updateRef");
+                    if (raceSha !== undefined) {
+                        // Someone else committed after the expected-sha check.
+                        headSha = raceSha;
+                        throw { status: 422 };
+                    }
                     return {};
                 },
             },
@@ -239,10 +246,23 @@ describe("savePost expectedSha", () => {
         headSha = "head";
     });
 
+    it("tree path: a head that moves before updateRef", async () => {
+        const run = (race: string) => {
+            headSha = "head";
+            raceSha = race;
+            return save({ removeImageIds, expectedSha: "head" });
+        };
+        // The post changed: conflict. Another file changed: original error.
+        await expect(run("other")).rejects.toThrow(SaveConflictError);
+        await expect(run("head")).rejects.toEqual({ status: 422 });
+        raceSha = undefined;
+    });
+
     /** `savePost` on the contents API path; `status` fails the write. */
     async function saveContents(expectedSha?: string, status?: number) {
         const reads: string[] = [];
         let sentSha: string | undefined;
+        let retries: number | undefined;
         const octokit = {
             rest: {
                 repos: {
@@ -250,8 +270,12 @@ describe("savePost expectedSha", () => {
                         reads.push("getContent");
                         throw { status: 404 };
                     },
-                    createOrUpdateFileContents: async (p: { sha?: string }) => {
+                    createOrUpdateFileContents: async (p: {
+                        sha?: string;
+                        request?: { retries?: number };
+                    }) => {
                         sentSha = p.sha;
+                        retries = p.request?.retries;
                         if (status) throw { status };
                         return {
                             data: {
@@ -271,13 +295,16 @@ describe("savePost expectedSha", () => {
             post,
             { expectedSha },
         );
-        return { reads, sentSha, result };
+        return { reads, sentSha, retries, result };
     }
 
     it("contents path: sends the expected sha without re-reading", async () => {
-        const { reads, sentSha, result } = await saveContents("loaded");
+        const { reads, sentSha, retries, result } =
+            await saveContents("loaded");
         expect(reads).toEqual([]);
         expect(sentSha).toBe("loaded");
+        // Octokit's retry plugin would otherwise retry the 409 for ~14 s.
+        expect(retries).toBe(0);
         expect(result.sha).toBe("n");
     });
 

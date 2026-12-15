@@ -306,6 +306,10 @@ export async function savePost(
                 branch: repo.branch,
                 sha: fileSha,
                 ...(committer && { committer, author: committer }),
+                // A 409 is the conflict answer; Octokit would retry it.
+                ...(expectedSha !== undefined && {
+                    request: { retries: 0 },
+                }),
             }));
     } catch (e) {
         // GitHub answers 409 when `sha` is not the file's current blob.

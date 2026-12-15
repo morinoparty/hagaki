@@ -33,8 +33,8 @@ export interface CommitFilesInput {
     /**
      * Optimistic-concurrency check: refuse the commit with a
      * {@link SaveConflictError} unless `path` has blob sha `sha` at the branch
-     * head this commit builds on. A branch that moves later still fails the
-     * commit, because the ref update is not forced.
+     * head this commit builds on. If the branch moves before the ref update,
+     * the update fails and is reported as a conflict when `path` changed.
      */
     expected?: { path: string; sha: string };
 }
@@ -194,12 +194,28 @@ export async function commitFiles(
         ...(committer && { committer, author: committer }),
     });
 
-    await octokit.rest.git.updateRef({
-        owner,
-        repo,
-        ref: `heads/${branch}`,
-        sha: commit.sha,
-    });
+    try {
+        await octokit.rest.git.updateRef({
+            owner,
+            repo,
+            ref: `heads/${branch}`,
+            sha: commit.sha,
+        });
+    } catch (e) {
+        // The branch moved after the check: report a conflict if the move
+        // touched the expected file, otherwise the original error.
+        if (input.expected) {
+            const { path, sha } = input.expected;
+            const { data: head } = await octokit.rest.git.getRef({
+                owner,
+                repo,
+                ref: `heads/${branch}`,
+            });
+            const actual = await blobShaAt(deps, path, head.object.sha);
+            if (actual !== sha) throw new SaveConflictError(path, sha, actual);
+        }
+        throw e;
+    }
 
     return {
         commitSha: commit.sha,

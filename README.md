@@ -87,7 +87,8 @@ console.log(result.commitSha, result.commitUrl);
 import { SaveConflictError } from "@morinoparty/hagaki";
 
 try {
-    sha = (await hagaki.posts.save(post, { expectedSha: sha })).sha;
+    sha = (await hagaki.posts.save(post, { expectedSha: sha ?? undefined }))
+        .sha;
 } catch (e) {
     // 読み込んだ後に他の人が保存した。再読み込みしてもらう
     if (!(e instanceof SaveConflictError)) throw e;
