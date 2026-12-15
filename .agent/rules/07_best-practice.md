@@ -26,4 +26,5 @@
 ## Test
 
 - テストは vite-plus の Vitest (`pnpm test` = `vp test run`) で、対象ファイルの隣に `*.test.ts` を置きます (`import { describe, expect, it } from "vite-plus/test"`)。
+- テンプレートのテストは `@morinoparty/hagaki` を `dist/` から読むので、`pnpm test` の前に `pnpm run build` を実行してください (CI と同じ順序です)。
 - テストはあまり大量にせず、関数の主要な分岐点をカバーする程度に留めることが推奨されます。
