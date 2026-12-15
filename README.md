@@ -261,6 +261,9 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
 | `files.firstCommit(path)`                | GitHub | 任意パスに触れた最古のコミット                                                                                |
 | `commits.commitFiles(input)`             | GitHub | 複数ファイルの追加・更新・削除を 1 コミットに                                                                 |
 | `commits.getWithChecks(sha)`             | GitHub | コミットと check runs                                                                                         |
+| `commits.status(sha, { filter })`        | GitHub | check runs と集約した `state` (`pending` / `success` / `failure`)。`filter` で check run を名前などで絞る     |
+| `commits.waitForStatus(sha, options?)`   | GitHub | `state` が `pending` でなくなるまで再取得。`intervalMs` / `timeoutMs` / `signal`。タイムアウト時は最後の結果  |
+| `posts.waitForDeploy(uuid, options?)`    | CDN    | `article.json` に uuid が載るまで待つ (新しい記事のデプロイ完了)。タイムアウトで `false`。下書きは載らない    |
 
 ```ts
 // 記事を assets ごと削除する
@@ -269,6 +272,21 @@ await hagaki.commits.commitFiles({
     commitMessage: "🔥 Delete post",
 });
 ```
+
+```ts
+// 保存したコミットのビルドと、新しい記事の CDN 反映を待つ
+const { commitSha } = await hagaki.posts.save(post);
+const status = await hagaki.commits.waitForStatus(commitSha, {
+    filter: (run) => run.name.startsWith("Workers Builds:"),
+    signal: controller.signal,
+});
+if (status.state === "success") await hagaki.posts.waitForDeploy(post.uuid);
+```
+
+check run がまだ 1 つもない間も `state` は `pending` になる (CI が push の少し後に
+check run を登録するため)。CI のないリポジトリでは `waitForStatus` は
+`timeoutMs` (既定 10 分) まで待つ。汎用の `pollUntil(load, done, options)` も
+export している。
 
 認証や権限といったアプリ固有の概念は持たない。コミットの著者だけ
 `Committer` (`hagaki/auth/better-auth` の `committerFromBetterAuth`) で渡す。

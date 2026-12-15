@@ -4,6 +4,13 @@ export type {
     HagakiConfig,
 } from "./api/client.js";
 export { createHagakiClient } from "./api/client.js";
+export type {
+    CheckRun,
+    CommitState,
+    CommitStatus,
+    CommitStatusOptions,
+} from "./api/commits.js";
+export { commitState } from "./api/commits.js";
 export type { ContentConfig } from "./api/content.js";
 export { parseEditorList, parseExtraFrontmatter } from "./api/content.js";
 export type { ListDraftsOptions } from "./api/drafts.js";
@@ -26,6 +33,8 @@ export {
     DEFAULT_CONTENT_LAYOUT,
     resolveContentLayout,
 } from "./api/layout.js";
+export type { PollOptions } from "./api/poll.js";
+export { pollUntil } from "./api/poll.js";
 export type {
     EncodedImage,
     SavePostImage,

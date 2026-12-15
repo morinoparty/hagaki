@@ -1,6 +1,11 @@
 import { Octokit } from "octokit";
 import type { ImagePathConfig } from "../markdown/images.js";
-import { getCommitWithChecks } from "./commits.js";
+import {
+    type CommitStatus,
+    type CommitStatusOptions,
+    getCommitStatus,
+    getCommitWithChecks,
+} from "./commits.js";
 import {
     type ContentConfig,
     getPostBySlug as fetchPostBySlug,
@@ -9,6 +14,7 @@ import {
     listCategories,
     listPosts,
     parsePostMarkdown,
+    waitForPostOnCdn,
 } from "./content.js";
 import { type ListDraftsOptions, listDrafts } from "./drafts.js";
 import { getPostForEdit, type PostForEdit, type PostRef } from "./edit.js";
@@ -28,6 +34,7 @@ import {
     type RepoFile,
 } from "./files.js";
 import { type ContentLayout, resolveContentLayout } from "./layout.js";
+import { type PollOptions, pollUntil } from "./poll.js";
 import { postImagePaths, type SavePostOptions, savePost } from "./posts.js";
 import {
     type CommitFilesInput,
@@ -145,6 +152,11 @@ export interface HagakiClient {
          * {@link SavePostOptions}) and normalizes `slug` with `toUrlSlug`.
          */
         save(post: PostDetail, options?: SavePostOptions): Promise<SaveResult>;
+        /**
+         * Poll the CDN's posts manifest (`article.json`) until it lists `uuid` (a new post's
+         * commit is deployed). `false` on timeout. Drafts never appear.
+         */
+        waitForDeploy(uuid: string, options?: PollOptions): Promise<boolean>;
     };
     categories: { list(): Promise<Category[]> };
     /** Raw repository reads, for anything the CDN doesn't serve. */
@@ -160,6 +172,19 @@ export interface HagakiClient {
     };
     commits: {
         getWithChecks(sha: string): Promise<CommitWithChecks>;
+        /** Check runs of a commit, optionally filtered, and their state. */
+        status(
+            sha: string,
+            options?: CommitStatusOptions,
+        ): Promise<CommitStatus>;
+        /**
+         * Refetch `status` until its state leaves `pending`. On timeout it
+         * resolves with the last, still pending, status.
+         */
+        waitForStatus(
+            sha: string,
+            options?: CommitStatusOptions & PollOptions,
+        ): Promise<CommitStatus>;
         commitFiles(input: CommitFilesInput): Promise<CommitFilesResult>;
     };
 }
@@ -193,6 +218,14 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
             owner: config.github.owner,
             repo: config.github.repo,
             branch,
+        };
+    }
+
+    async function commitsDeps() {
+        return {
+            octokit: await getOctokit(),
+            owner: config.github.owner,
+            repo: config.github.repo,
         };
     }
 
@@ -340,6 +373,13 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
                     options,
                 );
             },
+            async waitForDeploy(uuid, options) {
+                return waitForPostOnCdn(
+                    { config: requireContent(), fetchImpl, layout },
+                    uuid,
+                    options,
+                );
+            },
         },
         categories: {
             async list() {
@@ -372,14 +412,18 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
         },
         commits: {
             async getWithChecks(sha) {
-                const octokit = await getOctokit();
-                return getCommitWithChecks(
-                    {
-                        octokit,
-                        owner: config.github.owner,
-                        repo: config.github.repo,
-                    },
-                    sha,
+                return getCommitWithChecks(await commitsDeps(), sha);
+            },
+            async status(sha, options) {
+                return getCommitStatus(await commitsDeps(), sha, options);
+            },
+            async waitForStatus(sha, options) {
+                const deps = await commitsDeps();
+                return pollUntil(
+                    (signal) =>
+                        getCommitStatus(deps, sha, { ...options, signal }),
+                    (s) => s.state !== "pending",
+                    options,
                 );
             },
             async commitFiles(input) {
