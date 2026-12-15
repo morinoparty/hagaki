@@ -83,7 +83,8 @@ export interface HagakiEditorRootProps {
     imageAutocompleteSuggestions?: string[];
     /**
      * Languages offered by the code block editor's language select
-     * (key → label). Defaults to `defaultCodeBlockLanguages`.
+     * (key → label). Replaces `defaultCodeBlockLanguages`; a plain text
+     * `""` entry is always added so fences in other languages load.
      */
     codeBlockLanguages?: Record<string, string>;
     className?: string;

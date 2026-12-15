@@ -145,7 +145,8 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
 `<HagakiEditor.Toolbar>{fullToolbarContents()}</HagakiEditor.Toolbar>` のように使う。
 リンクのダイアログとコードブロックのエディタ (CodeMirror) は `HagakiEditor` と
 `defaultPlugins()` に最初から入っている。コードブロックの言語は `codeBlockLanguages`
-(既定は `defaultCodeBlockLanguages`) で変えられる。`defaultToolbarContents()` は従来どおり
+(既定は `defaultCodeBlockLanguages`) で置き換えられる。一覧にない言語のコードブロックも
+読み込めるよう、プレーンテキストの `""` は常に追加される。`defaultToolbarContents()` は従来どおり
 段落種別・装飾・元に戻すだけを返す。
 
 ## 画像 (`hagaki/pending-images`)
