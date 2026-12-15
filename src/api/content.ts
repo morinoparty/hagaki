@@ -1,4 +1,5 @@
 import { parseFrontmatter } from "./frontmatter.js";
+import { type PollOptions, pollUntil } from "./poll.js";
 import { safeDecode, toUrlSlug } from "./slug.js";
 import type {
     ArticleSummary,
@@ -211,6 +212,25 @@ export async function listPosts(
         });
     }
     return posts;
+}
+
+/**
+ * Wait until the CDN's `article.json` lists `uuid` — i.e. a commit that added
+ * the post has been deployed. Resolves `false` on timeout. Drafts never
+ * appear, and a post that was already listed resolves at once.
+ */
+export async function waitForPostOnCdn(
+    deps: ContentFetcherDeps,
+    uuid: string,
+    options?: PollOptions,
+): Promise<boolean> {
+    const id = uuid.toLowerCase();
+    return pollUntil(
+        async () =>
+            (await listPosts(deps)).some((p) => p.uuid.toLowerCase() === id),
+        (listed) => listed,
+        options,
+    );
 }
 
 /**
