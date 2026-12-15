@@ -38,8 +38,11 @@ const profileCache = new Map<
 >();
 const PROFILE_CACHE_TTL_MS = 5 * 60 * 1000;
 
-export async function resolveCommitter(): Promise<Committer> {
-    const user = await resolveGitHubUser();
+/**
+ * `user` (lib/auth-server.ts の `requireEditor` が解決したユーザー) の
+ * git Committer。
+ */
+export function resolveCommitter(user: MappedOAuthUser): Committer {
     // プロバイダの ID を session.user.id の代わりに渡す。committer 名は
     // "<name> (<id>)" になり、hagaki が履歴から userId として読み戻す。
     const committer = committerFromBetterAuth(
@@ -56,7 +59,7 @@ export async function resolveCommitter(): Promise<Committer> {
 
 /**
  * サインイン中の GitHub ユーザー (`id` / `login`)。lib/auth-server.ts の
- * 許可リストの確認にも使う。
+ * `requireEditor` が解決し、権限の判定と Committer に使う。
  */
 export async function resolveGitHubUser(): Promise<MappedOAuthUser> {
     const auth = await getAuth();

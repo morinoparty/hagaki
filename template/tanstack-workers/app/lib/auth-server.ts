@@ -1,7 +1,7 @@
 import type { PostDetail } from "@morinoparty/hagaki";
 import { getRequest } from "@tanstack/react-start/server";
 import { canEdit, getAuth } from "./auth";
-import type { EditorUser } from "./can-edit";
+import type { CanEditInput, EditorUser } from "./can-edit";
 import { resolveGitHubUser } from "./committer";
 
 function jsonError(status: number, error: string, message: string) {
@@ -39,19 +39,35 @@ export async function requireSession() {
 }
 
 /**
- * サインイン中のユーザーが `post` を編集できるかを {@link canEdit} で
- * 確かめ、できなければ 403 JSON を返す (401 の認証切れと区別する)。
- * {@link requireSession} の後に呼ぶ。`post` は記事に紐づかない書き込み
- * (カテゴリ) では省く。
+ * サインイン中のユーザーを解決し、記事を指定せずに {@link canEdit} で
+ * 編集者かどうかを確かめる。できなければ 403 JSON を返す (401 の認証切れ
+ * と区別する)。{@link requireSession} の後、リポジトリを読む前に呼ぶ
+ * (拒否されるユーザーにアプリのトークンで GitHub を読ませないため)。
+ * 記事ごとの判定は、続けて {@link requirePostEditor} で行う。
  */
-export async function requireEditor(post?: PostDetail): Promise<EditorUser> {
+export async function requireEditor(): Promise<EditorUser> {
     const user = await resolveGitHubUser();
-    if (!(await canEdit({ post, user }))) {
+    await assertCanEdit({ user });
+    return user;
+}
+
+/**
+ * {@link requireEditor} が返したユーザーが `post` を編集できるかを
+ * 確かめる。`post` はリポジトリから読んだ記事 (信用できる値) を渡す。
+ */
+export async function requirePostEditor(
+    user: EditorUser,
+    post: PostDetail,
+): Promise<void> {
+    await assertCanEdit({ post, user });
+}
+
+async function assertCanEdit(input: CanEditInput): Promise<void> {
+    if (!(await canEdit(input))) {
         throw jsonError(
             403,
             "forbidden",
             "このアカウントには編集権限がありません",
         );
     }
-    return user;
 }

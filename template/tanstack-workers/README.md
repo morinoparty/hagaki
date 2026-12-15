@@ -48,13 +48,19 @@ cp .dev.vars.example .dev.vars
 
 書き込み系の server function (`getEditorPostFn` / `commitPostFn` /
 `commitCategoryFn`) は、まず `requireSession` でサインインを確かめ (なければ
-401 JSON)、次に `requireEditor(post)` で `canEdit({ post, user })` を呼ぶ。
+401 JSON)、次に `requireEditor` で記事を指定せずに `canEdit({ user })` を
+呼ぶ。この判定はリポジトリを読む前に行うので、拒否されるユーザーにアプリの
+トークンで GitHub を読ませない。記事を開く・保存するときは、続けて
+リポジトリから読んだ記事で `canEdit({ post, user })` を呼ぶ。どちらかが
 `false` なら 403 JSON (`{ "error": "forbidden" }`) を返す。画像は本文と同じ
 `commitPostFn` で保存するので、同じ判定を通る。
 
-- `post`: 開く・保存する記事。カテゴリの保存では省く。保存ではクライアントが
-  送った記事なので、`category` などその値で絞るならコミット済みの記事を
-  読み直して判定する
+- `post`: 開く・保存する記事。保存でもコミット済みの記事を読み直して渡す
+  (クライアントが送った `editor` などは書き換えられるため)。まだコミット
+  されていない新規記事だけは送られた記事になる。記事を指定しない最初の
+  判定とカテゴリの保存では省く。記事ごとに絞るポリシーは、`post` がない
+  ときは編集者になりうるユーザーに `true` を返し、記事ごとの判定は `post`
+  があるときに行う
 - `user`: `lib/committer.ts` が解決したユーザー (`id` / `name`、任意で `roles`)
 
 ポリシーは `app/lib/auth.ts` の `canEdit` で決める。既定は

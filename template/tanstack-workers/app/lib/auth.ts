@@ -72,7 +72,7 @@ export function getAuth(): Promise<Auth> {
  * (GitHub の数値 ID のカンマ区切り) に載っているユーザーだけに許す。
  * 空なら誰も編集できない。記事ごと・ロールごとに絞る場合はここを
  * 差し替える (README の「編集権限」)。判定は lib/auth-server.ts の
- * `requireEditor` が行う。
+ * `requireEditor` / `requirePostEditor` が行う。
  */
 export const canEdit: CanEdit = (input) =>
     allowListPolicy(env.AUTH_GITHUB_ALLOWED_IDS)(input);

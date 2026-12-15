@@ -368,7 +368,9 @@ frontmatter の `editor` (ユーザー ID の配列) は
 `PostDetail.editor` として読み書きする。hagaki は値を正規化して運ぶだけで、
 編集権限として扱うかどうかは利用側が決める。同じ正規化は `parseEditorList` で使える。
 テンプレート (`template/tanstack-workers`) は保存経路の `canEdit` フックで
-編集権限を決める。
+編集権限を決める。保存時もフックにはクライアントが送った記事ではなく
+コミット済みの記事を渡すので、`editor` で絞るポリシーも書き換えでは
+回避できない (新規記事だけは送られた記事で判定する)。
 
 hagaki が知らない frontmatter のキー (`tags`、`lang` など) は
 `PostDetail.extra` に入り、`posts.save` で既知のキーの後ろに書き戻される
