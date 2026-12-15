@@ -1,11 +1,16 @@
 import {
     decodeImages,
     type EncodedImage,
+    isUuid,
     type PostDetail,
     SaveConflictError,
 } from "@morinoparty/hagaki";
 import { createServerFn } from "@tanstack/react-start";
-import { requireSession } from "./auth-server";
+import {
+    requireEditor,
+    requirePostEditor,
+    requireSession,
+} from "./auth-server";
 import { resolveCommitter } from "./committer";
 import { getHagakiClient } from "./hagaki";
 import { getStringEnv } from "./server-env";
@@ -57,6 +62,9 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
         // エンドポイント単位の保護: server fn は直接叩ける RPC なので、
         // レイアウト側の beforeLoad ではなくここで検証する(未認証 401)。
         await requireSession();
+        // 記事を読む前に編集者か確かめる (拒否されるユーザーに GitHub を
+        // 読ませない)。記事ごとの判定は読み込んだ記事で行う。
+        const user = await requireEditor();
         const { env } = await import("cloudflare:workers");
         const client = await getHagakiClient();
         // Repo body + CDN dates, or an empty post with a minted uuid. An
@@ -76,6 +84,7 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
                   category: data.seed?.category ?? "",
               }
             : loaded;
+        await requirePostEditor(user, post);
         return {
             post: post as PostDetail & {
                 extra?: Record<string, FrontmatterValue>;
@@ -97,11 +106,20 @@ export const commitPostFn = createServerFn({ method: "POST" })
     .validator((input: CommitPostInput) => input)
     .handler(async ({ data }) => {
         await requireSession();
+        const user = await requireEditor();
+        const client = await getHagakiClient();
+        // 記事ごとの判定はコミット済みの記事で行う。クライアントが送った
+        // 記事 (`editor` など) は書き換えられるので信用しない。まだない
+        // (新規) 記事だけ送られた記事で判定する。不正な uuid は posts.save
+        // が拒否する。
+        const committed = isUuid(data.post.uuid)
+            ? await client.posts.getFromRepo(data.post.uuid)
+            : null;
+        await requirePostEditor(user, committed ?? data.post);
         // Committer はプロバイダのプロフィール由来の ID + 表示名
         // (session.user.id は DB-less では不安定なため使わない —
         // lib/committer.ts)。その ID が hagaki の userId になる。
-        const committer = await resolveCommitter();
-        const client = await getHagakiClient();
+        const committer = resolveCommitter(user);
         try {
             const result = await client.posts.save(data.post, {
                 committer,

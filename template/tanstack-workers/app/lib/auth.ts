@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { getRequest } from "@tanstack/react-start/server";
 import { betterAuth } from "better-auth";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
+import { allowListPolicy, type CanEdit } from "./can-edit";
 
 // baseURL(= リクエストの origin)ごとに BetterAuth インスタンスをメモ化する。
 // 固定の redirect URL を持たないことで、production / preview バージョン /
@@ -66,12 +67,12 @@ export function getAuth(): Promise<Auth> {
 }
 
 /**
- * `AUTH_GITHUB_ALLOWED_IDS` (GitHub の数値 ID のカンマ区切り) に `id` が
- * 載っているか。GitHub アカウントは誰でも作れるので、編集はこの許可
- * リストで絞る (lib/auth-server.ts)。空なら誰も編集できない。
+ * 編集権限のポリシー。GitHub アカウントは誰でも作れるので、サインイン
+ * だけでは書き込みを許さない。例として `AUTH_GITHUB_ALLOWED_IDS`
+ * (GitHub の数値 ID のカンマ区切り) に載っているユーザーだけに許す。
+ * 空なら誰も編集できない。記事ごと・ロールごとに絞る場合はここを
+ * 差し替える (README の「編集権限」)。判定は lib/auth-server.ts の
+ * `requireEditor` / `requirePostEditor` が行う。
  */
-export function isAllowedEditor(id: string): boolean {
-    return (env.AUTH_GITHUB_ALLOWED_IDS ?? "")
-        .split(",")
-        .some((allowed: string) => allowed.trim() === id);
-}
+export const canEdit: CanEdit = (input) =>
+    allowListPolicy(env.AUTH_GITHUB_ALLOWED_IDS)(input);
