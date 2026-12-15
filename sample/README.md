@@ -21,6 +21,11 @@ content/
 ```
 
 - `slug` は変わりうるが `uuid` は記事の一生を通じて不変。パスは常に uuid ベース。
+- 上の名前 (`article` / `index.mdx` / `assets` / 3 つの manifest) は
+  `ContentLayout` の既定値。変える場合は client・`hagaki generate --layout`・
+  `createContentApp`・`<HagakiImageConfig>` に同じ値を渡す
+  （ルートの README の「コンテンツのレイアウト」を参照）。`info.json` と
+  `categories/` の名前は固定。
 - 「生成物」は手書き・コミットせず、コンテンツリポジトリへの push で走る
   GitHub Actions が生成して、そのまま `cf deploy` で Static Assets に含める。
   詳細は[生成物](#生成物github-actions)を参照。

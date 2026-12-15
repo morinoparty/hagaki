@@ -1,4 +1,5 @@
 import { parseFrontmatter } from "./frontmatter.js";
+import { type ContentLayout, DEFAULT_CONTENT_LAYOUT } from "./layout.js";
 import { safeDecode, toUrlSlug } from "./slug.js";
 import type {
     ArticleSummary,
@@ -12,21 +13,26 @@ import type {
 
 export interface ContentConfig {
     cdnBaseUrl: string;
+    /**
+     * Explicit CDN paths. Each one defaults to the client's `layout` (see
+     * {@link ContentLayout}); set them only for URLs the layout can't
+     * express.
+     */
     paths?: {
-        /** Manifest listing every article (defaults to `/article.json`). */
+        /** Manifest listing every post (defaults to `/<postsManifest>`). */
         posts?: string;
-        /** Manifest listing every category (defaults to `/categories.json`). */
+        /** Manifest listing every category (defaults to `/<categoriesManifest>`). */
         categories?: string;
-        /** slug → uuid map (defaults to `/slug-index.json`). */
+        /** slug → uuid map (defaults to `/<slugIndex>`). */
         slugIndex?: string;
         /**
-         * Resolve a post's `index.mdx` URL given its directory uuid. Defaults
-         * to `/article/<uuid>/index.mdx`.
+         * Resolve a post's body URL given its directory uuid. Defaults to
+         * `/<postsDir>/<uuid>/<postFile>`.
          */
         postByUuid?: (uuid: string) => string;
         /**
          * Resolve a post's generated `info.json` URL given its directory
-         * uuid. Defaults to `/article/<uuid>/info.json`.
+         * uuid. Defaults to `/<postsDir>/<uuid>/info.json`.
          */
         postInfoByUuid?: (uuid: string) => string;
     };
@@ -35,6 +41,8 @@ export interface ContentConfig {
 export interface ContentFetcherDeps {
     config: ContentConfig;
     fetchImpl: typeof fetch;
+    /** Defaults to {@link DEFAULT_CONTENT_LAYOUT}. */
+    layout?: ContentLayout;
 }
 
 function joinUrl(base: string, path: string): string {
@@ -43,24 +51,30 @@ function joinUrl(base: string, path: string): string {
     return `${b}${p}`;
 }
 
-function postsPath(c: ContentConfig): string {
-    return c.paths?.posts ?? "/article.json";
+function layoutOf(deps: ContentFetcherDeps): ContentLayout {
+    return deps.layout ?? DEFAULT_CONTENT_LAYOUT;
 }
-function categoriesPath(c: ContentConfig): string {
-    return c.paths?.categories ?? "/categories.json";
+function postsPath(deps: ContentFetcherDeps): string {
+    return deps.config.paths?.posts ?? `/${layoutOf(deps).postsManifest}`;
 }
-function slugIndexPath(c: ContentConfig): string {
-    return c.paths?.slugIndex ?? "/slug-index.json";
+function categoriesPath(deps: ContentFetcherDeps): string {
+    return (
+        deps.config.paths?.categories ?? `/${layoutOf(deps).categoriesManifest}`
+    );
 }
-function postByUuidPath(c: ContentConfig, uuid: string): string {
-    const fn = c.paths?.postByUuid;
+function slugIndexPath(deps: ContentFetcherDeps): string {
+    return deps.config.paths?.slugIndex ?? `/${layoutOf(deps).slugIndex}`;
+}
+function postByUuidPath(deps: ContentFetcherDeps, uuid: string): string {
+    const fn = deps.config.paths?.postByUuid;
     if (fn) return fn(uuid);
-    return `/article/${encodeURIComponent(uuid)}/index.mdx`;
+    const { postsDir, postFile } = layoutOf(deps);
+    return `/${postsDir}/${encodeURIComponent(uuid)}/${postFile}`;
 }
-function postInfoByUuidPath(c: ContentConfig, uuid: string): string {
-    const fn = c.paths?.postInfoByUuid;
+function postInfoByUuidPath(deps: ContentFetcherDeps, uuid: string): string {
+    const fn = deps.config.paths?.postInfoByUuid;
     if (fn) return fn(uuid);
-    return `/article/${encodeURIComponent(uuid)}/info.json`;
+    return `/${layoutOf(deps).postsDir}/${encodeURIComponent(uuid)}/info.json`;
 }
 
 export function parseThumbnail(value: unknown): Thumbnail | null {
@@ -190,7 +204,7 @@ export async function listPosts(
     deps: ContentFetcherDeps,
     options?: GetAllPostsOptions,
 ): Promise<ArticleSummary[]> {
-    const url = joinUrl(deps.config.cdnBaseUrl, postsPath(deps.config));
+    const url = joinUrl(deps.config.cdnBaseUrl, postsPath(deps));
     const res = await deps.fetchImpl(url);
     if (!res.ok) throw new Error(`Failed to fetch posts: ${res.status}`);
     const posts = (await res.json()) as ArticleSummary[];
@@ -261,8 +275,8 @@ export async function getPostByUuid(
 ): Promise<PostDetail | null> {
     const { config, fetchImpl } = deps;
     const [postRes, infoRes] = await Promise.all([
-        fetchImpl(joinUrl(config.cdnBaseUrl, postByUuidPath(config, uuid))),
-        fetchImpl(joinUrl(config.cdnBaseUrl, postInfoByUuidPath(config, uuid))),
+        fetchImpl(joinUrl(config.cdnBaseUrl, postByUuidPath(deps, uuid))),
+        fetchImpl(joinUrl(config.cdnBaseUrl, postInfoByUuidPath(deps, uuid))),
     ]);
     if (!postRes.ok) return null;
     const markdown = await postRes.text();
@@ -307,7 +321,7 @@ export async function findUuidBySlug(
     slug: string,
 ): Promise<string | null> {
     const candidates = slugLookupKeys(slug);
-    const url = joinUrl(deps.config.cdnBaseUrl, slugIndexPath(deps.config));
+    const url = joinUrl(deps.config.cdnBaseUrl, slugIndexPath(deps));
     const res = await deps.fetchImpl(url);
     if (res.ok) {
         const index = (await res.json()) as Record<string, string>;
@@ -330,7 +344,7 @@ export async function findUuidBySlug(
 export async function listCategories(
     deps: ContentFetcherDeps,
 ): Promise<Category[]> {
-    const url = joinUrl(deps.config.cdnBaseUrl, categoriesPath(deps.config));
+    const url = joinUrl(deps.config.cdnBaseUrl, categoriesPath(deps));
     const res = await deps.fetchImpl(url);
     if (res.status === 404) return [];
     if (!res.ok) throw new Error(`Failed to fetch categories: ${res.status}`);

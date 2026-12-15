@@ -21,6 +21,11 @@ export type {
     RepoFile,
 } from "./api/files.js";
 export { stringifyFrontmatter } from "./api/frontmatter.js";
+export type { ContentLayout } from "./api/layout.js";
+export {
+    DEFAULT_CONTENT_LAYOUT,
+    resolveContentLayout,
+} from "./api/layout.js";
 export type {
     EncodedImage,
     SavePostImage,

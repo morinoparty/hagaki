@@ -8,6 +8,11 @@ import {
     useMemo,
     useState,
 } from "react";
+import {
+    type ContentLayout,
+    postAssetsUrlPrefix,
+    resolveContentLayout,
+} from "../api/layout.js";
 import { resolveCdnUrl } from "../api/url.js";
 import { blurhashToDataUrl } from "../markdown/blurhash-data-url.js";
 import { blurhashFromBase64 } from "../markdown/blurhash64.js";
@@ -17,23 +22,27 @@ export interface HagakiImageUrlInput {
     imageId: string;
     /** From `<HagakiImageConfig cdnBaseUrl={…}>`. */
     cdnBaseUrl?: string;
+    /** From `<HagakiImageConfig layout={…}>`. */
+    layout?: Partial<ContentLayout>;
 }
 
 export type HagakiImageUrlResolver = (input: HagakiImageUrlInput) => string;
 
 /**
  * Default URL layout: the committed asset on the CDN,
- * `<cdnBaseUrl>/article/<articleId>/assets/<imageId>.avif` — what
- * `hagaki generate` deploys and the content worker serves. Without a
- * `cdnBaseUrl` the URL is root-relative (same-origin content).
+ * `<cdnBaseUrl>/<postsDir>/<articleId>/<assetsDir>/<imageId>.avif`
+ * (`/article/…/assets/…` with the default layout) — what `hagaki generate`
+ * deploys and the content worker serves. Without a `cdnBaseUrl` the URL is
+ * root-relative (same-origin content).
  */
 export const defaultImageUrl: HagakiImageUrlResolver = ({
     articleId,
     imageId,
     cdnBaseUrl,
+    layout,
 }) =>
     resolveCdnUrl(
-        `/article/${articleId}/assets/${imageId}.avif`,
+        `${postAssetsUrlPrefix(resolveContentLayout(layout), articleId)}${imageId}.avif`,
         cdnBaseUrl ?? "",
     );
 
@@ -51,6 +60,11 @@ interface HagakiImageConfigValue {
     articleId?: string;
     /** CDN origin the default resolver prefixes asset paths with. */
     cdnBaseUrl?: string;
+    /**
+     * Content layout the default resolver builds asset paths with — the
+     * same one given to the client and `hagaki generate`.
+     */
+    layout?: Partial<ContentLayout>;
 }
 
 const HagakiImageContext = createContext<HagakiImageConfigValue>({});
@@ -66,10 +80,10 @@ export interface HagakiImageConfigProps extends HagakiImageConfigValue {
  * surrounding page is about so `articleId` can be omitted per image.
  */
 export function HagakiImageConfig(props: HagakiImageConfigProps) {
-    const { urlFor, articleId, cdnBaseUrl, children } = props;
+    const { urlFor, articleId, cdnBaseUrl, layout, children } = props;
     const value = useMemo(
-        () => ({ urlFor, articleId, cdnBaseUrl }),
-        [urlFor, articleId, cdnBaseUrl],
+        () => ({ urlFor, articleId, cdnBaseUrl, layout }),
+        [urlFor, articleId, cdnBaseUrl, layout],
     );
     return (
         <HagakiImageContext.Provider value={value}>
@@ -139,6 +153,7 @@ export function Image(props: HagakiImageProps) {
             articleId,
             imageId: props.imageId,
             cdnBaseUrl: ctx.cdnBaseUrl,
+            layout: ctx.layout,
         });
     const blurHash = blurhashFromBase64(props.blurHash64);
     const width = toDimension(props.width);

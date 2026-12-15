@@ -33,6 +33,7 @@ client の読み取り先は「配信済み (CDN)」と「リポジトリ (GitHu
 ### コンテンツフォーマット
 
 - 記事は `content/article/<uuid>/index.mdx` (frontmatter + MDX)、画像は `content/article/<uuid>/assets/<imageId>.avif`、カテゴリは `content/categories/<slug>.json` です。
+- `article` / `index.mdx` / `assets` / manifest の名前は `ContentLayout` (`src/api/layout.ts`) の既定値です。client、`hagaki generate`、配信 worker、`<Image>` の URL がすべて同じ layout を読みます。パスを組み立てるときは名前を直書きせず layout から取ってください。既定値は変えないでください (既存のコンテンツの生成物が変わるため)。
 - `slug` は変わりうるが `uuid` は不変なので、パスは常に uuid ベースです。
 - 下書きは frontmatter の `draft: true` で表し、manifest や slug-index に載りません。
 - フォーマットの詳細は `sample/README.md` を参照してください。フォーマットを変える場合は `sample/README.md` も合わせて更新してください。

@@ -18,7 +18,8 @@
 - コミットするパスはサーバ側で組み立ててください。クライアントが送るファイル名や id は信用せず、記事の `uuid` と各 `imageId` が UUID の形かを確かめてから使ってください (記事の外へ書き込まれるのを防ぐため)。
 - アップロードされた画像は `validateAvifUpload` で検証してください。
 - エディタからの保存は `posts.save` の `images` / `removeImageIds` を使ってください。上の 2 つ (UUID の確認、AVIF の検証、パスの組み立て) と `files` / `deletePaths` の `assets/` 外への書き込み拒否を `savePost` が行います。この検証を利用側に戻したり、`allowPathsOutsidePost` をクライアント由来のパスに使ったりしないでください。
-- 配信 worker は fail-closed にしてください。`slug-index.json` が読めないときは `article/` 配下を配信しません (下書きを漏らさないため)。
+- 配信 worker は fail-closed にしてください。`slug-index.json` が読めないときは `article/` 配下 (layout の `postsDir`) を配信しません (下書きを漏らさないため)。
+- `ContentLayout` の各値はパス・URL・git pathspec・ルートパターンになるので、`resolveContentLayout` で 1 セグメントの安全な名前か確かめてから使ってください。
 - `.npmrc` や `.env` などのトークンを含むファイルの内容を、コードやドキュメント、コミットに含めないでください。
 
 ## Test
