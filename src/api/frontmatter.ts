@@ -3,6 +3,7 @@
 // rule below restore the js-yaml 3 behaviour that later majors changed.
 import {
     binaryTag,
+    boolCoreTag,
     CORE_SCHEMA,
     DEFAULT_SCALAR_STYLE_RULES,
     defineScalarTag,
@@ -12,6 +13,7 @@ import {
     load,
     mergeTag,
     NOT_RESOLVED,
+    nullCoreTag,
     omapTag,
     pairsTag,
     SCALAR_STYLE,
@@ -98,6 +100,16 @@ const DEPRECATED_BOOLEANS = new Set([
     ...["n", "N", "no", "No", "NO", "off", "Off", "OFF"],
 ]);
 
+// Strings that would load as another type must be quoted.
+const IMPLICIT_TAGS = [
+    nullCoreTag,
+    boolCoreTag,
+    intV3Tag,
+    floatV3Tag,
+    timestampTag,
+    mergeTag,
+];
+
 function isPrintable(c: number): boolean {
     return (
         (c >= 0x20 && c <= 0x7e) ||
@@ -173,9 +185,7 @@ function v3ScalarStyle(layout: ScalarLayout): void {
             string[previousLineBreak + 1] !== " ";
     }
     if (!hasLineBreak && !hasFoldableLine) {
-        const ambiguous =
-            options.schema.checkImplicitScalarTag(string).tagName !==
-            options.schema.defaultScalarTag.tagName;
+        const ambiguous = IMPLICIT_TAGS.some((tag) => tag.checkPattern(string));
         set(
             plain && !ambiguous
                 ? SCALAR_STYLE.PLAIN
@@ -279,6 +289,8 @@ export function stringifyFrontmatter(
             (c) =>
                 `\\U${(c.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(8, "0")}`,
         )
+        // js-yaml 5 ends the document after a trailing `|+` block; 3 did not.
+        .replace(/\n\.\.\.\n$/, "\n")
         .trim();
     const head = dumped === "{}" ? "" : `${FENCE}\n${dumped}\n${FENCE}\n`;
     return head + (content.endsWith("\n") ? content : `${content}\n`);
