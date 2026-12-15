@@ -24,10 +24,10 @@ TanStack Start + Cloudflare Workers + [hagaki](../../) の編集・閲覧 UI。
 
 公開してよい値は `cloudflare.config.ts` の `env` に書く
 (`HAGAKI_CDN_BASE_URL` は content-worker の URL に合わせる)。
-GitHub アカウントは誰でも作れてサインインできるので、編集・保存
-(`requireSession`) は `AUTH_GITHUB_ALLOWED_IDS` に書いた GitHub の数値 ID
+GitHub アカウントは誰でも作れてサインインできるので、編集・保存は
+`AUTH_GITHUB_ALLOWED_IDS` に書いた GitHub の数値 ID
 (カンマ区切り、`https://api.github.com/users/<login>` の `id`) のユーザー
-だけに許す。空のままだと誰も編集できない。
+だけに許す。空のままだと誰も編集できない (「編集権限」を参照)。
 secret は 3 つある。
 
 | secret                      | 内容                                                                      |
@@ -43,6 +43,43 @@ cp .dev.vars.example .dev.vars
 ```
 
 本番では `cf deploy --secrets-file <file>` で渡すか、ダッシュボードで設定する。
+
+## 編集権限
+
+書き込み系の server function (`getEditorPostFn` / `commitPostFn` /
+`commitCategoryFn`) は、まず `requireSession` でサインインを確かめ (なければ
+401 JSON)、次に `requireEditor(post)` で `canEdit({ post, user })` を呼ぶ。
+`false` なら 403 JSON (`{ "error": "forbidden" }`) を返す。画像は本文と同じ
+`commitPostFn` で保存するので、同じ判定を通る。
+
+- `post`: 開く・保存する記事。カテゴリの保存では省く。保存ではクライアントが
+  送った記事なので、`category` などその値で絞るならコミット済みの記事を
+  読み直して判定する
+- `user`: `lib/committer.ts` が解決したユーザー (`id` / `name`、任意で `roles`)
+
+ポリシーは `app/lib/auth.ts` の `canEdit` で決める。既定は
+`allowListPolicy(env.AUTH_GITHUB_ALLOWED_IDS)` (`app/lib/can-edit.ts`) で、
+GitHub の数値 ID の許可リスト。login は改名後に他人が取れるので使わない。
+
+### roles で判定する (OIDC)
+
+MineAuth のような OIDC プロバイダでは、ロールは session に入らず、
+`getAccessToken()` で得たトークンで userinfo を引いたときだけ返る。
+`lib/committer.ts` の `PROFILE_URL` を userinfo のエンドポイントにし、
+`fetchUser` で `roles` クレームを `EditorUser` に載せる。
+
+```ts
+// lib/committer.ts (fetchUser)
+const profile = (await response.json()) as OAuthProfile;
+const user: EditorUser = {
+    ...mapOAuthProfile(profile, { idClaims: ["sub"] }),
+    roles: Array.isArray(profile.roles) ? profile.roles : [],
+};
+
+// lib/auth.ts
+export const canEdit: CanEdit = ({ user }) =>
+    user.roles?.includes("wiki-editor") ?? false;
+```
 
 ## ローカル開発
 

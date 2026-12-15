@@ -5,7 +5,7 @@ import {
     SaveConflictError,
 } from "@morinoparty/hagaki";
 import { createServerFn } from "@tanstack/react-start";
-import { requireSession } from "./auth-server";
+import { requireEditor, requireSession } from "./auth-server";
 import { resolveCommitter } from "./committer";
 import { getHagakiClient } from "./hagaki";
 import { getStringEnv } from "./server-env";
@@ -76,6 +76,8 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
                   category: data.seed?.category ?? "",
               }
             : loaded;
+        // 権限は読み込んだ記事で判定する (記事ごとのポリシーのため)。
+        await requireEditor(post);
         return {
             post: post as PostDetail & {
                 extra?: Record<string, FrontmatterValue>;
@@ -97,6 +99,7 @@ export const commitPostFn = createServerFn({ method: "POST" })
     .validator((input: CommitPostInput) => input)
     .handler(async ({ data }) => {
         await requireSession();
+        await requireEditor(data.post);
         // Committer はプロバイダのプロフィール由来の ID + 表示名
         // (session.user.id は DB-less では不安定なため使わない —
         // lib/committer.ts)。その ID が hagaki の userId になる。

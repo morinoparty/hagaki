@@ -1,6 +1,6 @@
 import type { Category } from "@morinoparty/hagaki";
 import { createServerFn } from "@tanstack/react-start";
-import { requireSession } from "./auth-server";
+import { requireEditor, requireSession } from "./auth-server";
 import { resolveCommitter } from "./committer";
 import { getHagakiClient } from "./hagaki";
 
@@ -24,6 +24,7 @@ export const commitCategoryFn = createServerFn({ method: "POST" })
         // server fn は直接叩ける RPC なので、書き込みはここで認証する
         // (commitPostFn と同じ)。一覧・取得の server fn は公開のまま。
         await requireSession();
+        await requireEditor();
         const committer = await resolveCommitter();
         // The slug is concatenated straight into a repo path — never trust
         // the client to keep it inside content/categories/.
