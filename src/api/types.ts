@@ -140,11 +140,7 @@ export interface GetAllPostsOptions {
 
 /** Value kinds a {@link CategoryOptionField} can hold. */
 export type CategoryOptionFieldType =
-    | "string"
-    | "integer"
-    | "number"
-    | "boolean"
-    | "enum";
+    "string" | "integer" | "number" | "boolean" | "enum";
 
 /**
  * One choice of an `"enum"` field. `id` is what the article frontmatter
