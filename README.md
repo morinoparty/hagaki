@@ -388,6 +388,9 @@ hagaki generate [--content-dir ./content] [--layout layout.json]
 `categories.json` を生成する。`categories/` が無い (カテゴリを使わない) コンテンツでは
 `categories.json` を出さない。編集履歴のマージに git を使うので、
 Actions では `fetch-depth: 0` で checkout する。
+履歴はリポジトリ全体を 1 回ずつ読む (`git log` と `git diff-tree --stdin`) だけで、
+記事ごとに `git log -- article/<uuid>` を実行した場合と同じコミットを返す
+(ディレクトリ名は glob ではなく文字どおりに照合する)。
 
 `toUrlSlug` はパーセントエンコード済みの入力を一度デコードしてから正規化する。
 そのため、frontmatter の `slug` がエンコード済み (`%E3%81%82` など) の記事は、

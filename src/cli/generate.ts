@@ -1,7 +1,5 @@
-import { execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
-import { promisify } from "node:util";
 import {
     parseOptionValues,
     parseThumbnail,
@@ -16,9 +14,7 @@ import type {
     ArticleSummary,
     HistoryEntry,
 } from "../api/types.js";
-import { userIdFromCommitterName } from "../auth/index.js";
-
-const execFileAsync = promisify(execFile);
+import { loadGitHistory } from "./git-history.js";
 
 async function ensureDir(dir: string) {
     await fs.mkdir(dir, { recursive: true });
@@ -52,49 +48,6 @@ function importedHistory(data: Record<string, unknown>): HistoryEntry[] {
 }
 
 /**
- * Commits that touched the article directory, oldest first. The user id
- * is recovered from the committer-name convention `"name (<id>)"`
- * (`makeCommitter`'s default format). Requires a full clone — in Actions,
- * check out with `fetch-depth: 0`.
- */
-async function gitHistory(
-    contentDir: string,
-    postsDir: string,
-    articleDirName: string,
-): Promise<HistoryEntry[]> {
-    try {
-        const { stdout } = await execFileAsync(
-            "git",
-            [
-                "log",
-                "--format=%H%x09%aI%x09%an",
-                "--",
-                path.join(postsDir, articleDirName),
-            ],
-            { cwd: contentDir },
-        );
-        return stdout
-            .trim()
-            .split("\n")
-            .filter(Boolean)
-            .map((line) => {
-                const [commit, rawDate, name] = line.split("\t");
-                return {
-                    date: toIsoDate(rawDate) ?? "",
-                    userId: userIdFromCommitterName(name ?? ""),
-                    source: "git" as const,
-                    commit,
-                };
-            })
-            .filter((e) => e.date)
-            .reverse();
-    } catch {
-        // Not a git checkout (or git unavailable) — imported history only.
-        return [];
-    }
-}
-
-/**
  * Scan `<contentDir>/article/<uuid>/index.mdx` (names from `layout`) and
  * emit:
  *   - `article/<uuid>/info.json` — per-article metadata with the merged
@@ -113,6 +66,7 @@ async function generateArticleLists(contentDir: string, layout: ContentLayout) {
     const articleDir = path.join(contentDir, layout.postsDir);
     await ensureDir(articleDir);
     const entries = await fs.readdir(articleDir, { withFileTypes: true });
+    const gitHistory = await loadGitHistory(contentDir, layout.postsDir);
     const manifest: ArticleSummary[] = [];
     const slugIndex: Record<string, string> = {};
     let drafts = 0;
@@ -143,7 +97,7 @@ async function generateArticleLists(contentDir: string, layout: ContentLayout) {
 
         const history = [
             ...importedHistory(data),
-            ...(await gitHistory(contentDir, layout.postsDir, entry.name)),
+            ...gitHistory(entry.name),
         ].sort((a, b) => a.date.localeCompare(b.date));
 
         // Bake the post's option values in too: without them a listing built
