@@ -5,7 +5,7 @@ GitHub をストレージにする、headless なマークダウンエディタ�
 - **コア API**: Octokit で GitHub を読み書きし、配信済みコンテンツの取得とコミット情報の取得もまとめた client。フレームワークや認証方式には依存しない。
 - **エディタ**: `@mdxeditor/editor` を薄く包んだ headless な React コンポーネント。スタイルは持たず、`className` で指定する。
 - **画像**: ブラウザで AVIF にエンコードし、保存するまではメモリに置いておく (`hagaki/pending-images`)。保存時に本文と同じコミットへ入れる。
-- **CLI / 配信 worker**: コンテンツリポジトリの manifest を生成する `hagaki generate` と、下書きを配信しない Hono アプリ。
+- **CLI / 配信 worker**: コンテンツリポジトリの manifest を生成する `hagaki generate`、フラットな markdown を移行する `hagaki migrate`、下書きを配信しない Hono アプリ。
 
 deploy するものではなく、ライブラリとして使う。利用例は次のとおり。
 
@@ -405,6 +405,61 @@ Actions では `fetch-depth: 0` で checkout する。
 以前の `generate` では二重にエンコードされたキー (`%25e3%2581%2582`) になっていたが、
 今後は `%E3%81%82` になり、記事の URL が変わる。`posts.getBySlug` は古いキーも
 受け付けるので、古いリンクは引き続き同じ記事を返す。
+
+### 移行 (`hagaki migrate`)
+
+`content/wiki/<slug>.md` + `content/img/<file>` のようなフラットな markdown を、
+hagaki の記事ごとのレイアウトへ移す。
+
+```sh
+pnpm add -D sharp   # 画像の変換に使う (optional な peerDependency)
+hagaki migrate --from content/wiki --dry-run
+hagaki migrate --from content/wiki [--images-dir content/img] \
+    [--image-prefix /img/ --image-prefix ../img/] \
+    [--content-dir ./content] [--layout layout.json]
+```
+
+- `<from>/<name>.md` を `<postsDir>/<uuid>/<postFile>` (既定は `article/<uuid>/index.mdx`) に書く。
+  frontmatter の `uuid` が UUID ならそれを使い、無ければファイル名から uuid v5 を作る。
+  `slug` が無ければファイル名を使う。
+- `--image-prefix` (既定 `/img/` と `../img/`) で始まる画像を `--images-dir`
+  (カレントディレクトリからの相対パス。既定は `<from>/../img`) から読み、sharp で長辺 1920px・quality 50 の AVIF と
+  blurhash にして `assets/<imageId>.avif` に書く。本文の `![alt](/img/x.png "title")` は
+  `<Image imageId=… blurHash64=… width=… height=… alt=… />` に、
+  frontmatter の `image:` は `thumbnail` に書き換える。`imageId` は記事の uuid と
+  ファイル名から作る uuid v5 なので、本文とサムネイルで同じ画像は 1 つになる。
+  外部 URL の画像 (frontmatter の `image:` を含む) はそのまま残し、空の `![]()` は消す。
+  参照形式の `![alt][ref]` や `<img src>` など書き換えられなかったローカル画像はエラーにする。
+- frontmatter の `date` は `modified: [{ date }]` に移す (作成日時は `modified[0].date`
+  から読むため)。すでに `modified` に項目がある記事では `date` を消すだけにする。
+  ほかのキーはそのまま残る。
+- MDX では通らない書き方 (`<https://…>` の autolink、タグにならない `<`、式になる `{` / `}`) は
+  エスケープなどで書き換える。HTML コメントと `<br>` / `</br>` は、hagaki のレンダラーが
+  もともと表示しないので消す。コードブロックとコードスパンの中は変えない。
+  それでも MDX として解析できない本文 (`<player>` のように英字で始まる山かっこなど) は、
+  ファイル名と行を表示して止まるので、元の markdown を直してから再実行する。
+- 画像が見つからない、MDX が壊れている、slug や uuid が移行元どうしで重複している、slug が `--content-dir` にある記事と重複している (slug は `hagaki generate` と同じく正規化して比べる) など、1 件でもエラーがあれば何も書かない。
+  uuid の `index.mdx` がすでにある記事は画像を変換する前に飛ばすので、途中で止まっても再実行で続きから書ける。
+  移行元のディレクトリは消さない。確認が済んだら手で消し、`hagaki generate` を実行する。
+- `--dry-run` は画像を変換せず、ファイルの有無と MDX の解析だけを確かめて、書く予定の記事を表示する。
+
+#### 移行後に利用側で変えるところ
+
+フラットな構造を読んでいたフロントエンド (例: wiki-frontend) では、次を確認する。
+
+- [ ] CDN のベース URL を 1 か所にまとめる。wiki-frontend では `src/lib/content.ts` の
+      `CONTENT_BASE_URL` を `src/lib/hagaki.ts` (`cdnBaseUrl`)、`src/lib/getArticleInfo.ts`、
+      `src/components/MDXRemoteComponents.tsx`、`src/routes/dashboard/posts/-components/Editor.tsx`
+      が読む。ほかのファイルに URL を直書きしていないか検索する。
+- [ ] `content/wiki/<slug>.md` / `wiki.json` / `img.json` を読むコードを、
+      `posts.getBySlug` / `posts.list` (`slug-index.json` / `article.json`) に置き換える。
+- [ ] `/img/<file>` の画像 URL を組み立てるコードを、`<Image>` と
+      `HagakiImageConfig` (`article/<uuid>/assets/<imageId>.avif`) に置き換える。
+      エディタの `imagePlugin` で旧形式の `![alt](…)` を解決している箇所は、
+      移行後のコンテンツには不要になる。
+- [ ] frontmatter の `image` / `date` を読んでいる箇所を `thumbnail` / `info.json` の
+      `created` に置き換える。
+- [ ] 古い URL (`/wiki/<slug>` など) からのリダイレクトが要るか確認する。
 
 ## コンテンツのレイアウト
 

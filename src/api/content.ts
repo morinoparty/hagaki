@@ -133,8 +133,10 @@ function parseImportedEdits(value: unknown): ImportedEdit[] | undefined {
         // fallback, content has to be migrated (see the README).
         const { date, userId } = raw as { date?: unknown; userId?: unknown };
         const iso = toIsoDate(date);
-        if (!iso || typeof userId !== "string") continue;
-        edits.push({ date: iso, userId });
+        if (!iso) continue;
+        edits.push(
+            typeof userId === "string" ? { date: iso, userId } : { date: iso },
+        );
     }
     return edits.length > 0 ? edits : undefined;
 }

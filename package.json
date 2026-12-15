@@ -92,7 +92,8 @@
         "rehype-react": "^8.0.0",
         "remark-directive": "^4.0.0",
         "remark-gfm": "^4.0.1",
-        "remark-rehype": "^11.1.2"
+        "remark-rehype": "^11.1.2",
+        "sharp": ">=0.34"
     },
     "peerDependenciesMeta": {
         "@mdxeditor/editor": {
@@ -121,6 +122,9 @@
         },
         "remark-rehype": {
             "optional": true
+        },
+        "sharp": {
+            "optional": true
         }
     },
     "devDependencies": {
@@ -137,6 +141,7 @@
         "remark-directive": "^4.0.0",
         "remark-gfm": "^4.0.1",
         "remark-rehype": "^11.1.2",
+        "sharp": "^0.35.5",
         "tsdown": "^0.23.7",
         "typescript": "^7.0.2",
         "vite": "catalog:",
