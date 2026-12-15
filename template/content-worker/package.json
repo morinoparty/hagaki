@@ -5,7 +5,7 @@
     "type": "module",
     "packageManager": "pnpm@12.14.0",
     "scripts": {
-        "generate": "hagaki generate",
+        "generate": "hagaki generate && node scripts/search-index.mjs",
         "dev": "cf dev",
         "build": "cf build --mode production",
         "deploy": "cf deploy --mode production",
