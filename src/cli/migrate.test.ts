@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { parsePostMarkdown } from "../api/content.js";
 import { parseFrontmatter } from "../api/frontmatter.js";
 import { extractImageComponentIds } from "../markdown/image-jsx.js";
 import { type ConvertImage, migrateContent, migratePost } from "./migrate.js";
@@ -80,9 +81,9 @@ describe("migratePost", () => {
         expect(content).toContain("![](https://cdn.example.com/b.png)");
         expect(content).not.toContain("![]()");
         expect(content).toContain(
-            "[https://example.com](https://example.com) and (>_\\<)<br />",
+            "[https://example.com](https://example.com) and (>_\\<)\n",
         );
-        expect(content).toContain("{/* note */}");
+        expect(content).not.toContain("note");
         expect(content).toContain("![](/img/in-code.png) <raw>");
     });
 
@@ -108,6 +109,43 @@ describe("migratePost", () => {
         await expect(
             migratePost("a.md", "text <player> more\n", options()),
         ).rejects.toThrow("a.md:1: not valid MDX");
+        // Lines count from the top of the source file.
+        await expect(
+            migratePost(
+                "a.md",
+                "---\ntitle: x\n---\nok\n\na <b> c\n",
+                options(),
+            ),
+        ).rejects.toThrow("a.md:6: not valid MDX");
+    });
+
+    it("converts every local image form or fails loudly", async () => {
+        const seen: string[] = [];
+        const post = await migratePost(
+            "a.md",
+            "![a{b}](/img/x　y.png 'T')\n![](/img/a(1).png)\n![fig [1]](</img/c d.png>)\n",
+            options(stubConvert(seen)),
+        );
+        expect(seen.sort()).toEqual(["a(1).png", "c d.png", "x　y.png"]);
+        expect(post.markdown).toContain('alt="a{b}"');
+        expect(post.markdown).toContain('alt="fig [1]"');
+        expect(post.markdown).not.toContain("/img/");
+        await expect(
+            migratePost("a.md", "![x][r]\n\n[r]: /img/a.png\n", options()),
+        ).rejects.toThrow(
+            "images not converted, rewrite them as ![alt](url): line 1: /img/a.png",
+        );
+    });
+
+    it("keeps the imported date through the post reader", async () => {
+        const post = await migratePost(
+            "a.md",
+            "---\ndate: '2020-05-20'\n---\nhi\n",
+            options(),
+        );
+        expect(parsePostMarkdown(post.markdown, post.uuid).modified).toEqual([
+            { date: "2020-05-20T00:00:00.000Z" },
+        ]);
     });
 });
 

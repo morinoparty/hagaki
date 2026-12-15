@@ -52,27 +52,47 @@ export interface MigratePostOptions {
 // gives the same uuid and skips the posts it already wrote.
 const MIGRATE_NAMESPACE = "1b671a64-40d5-491e-99b0-da01e4419ec3";
 
-// `![alt](url "title")`, also with an `<url>` destination.
-const IMAGE_REF = /!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?(?:\s+"([^"]*)")?\s*\)/g;
+// `![alt](url "title")`: the alt may hold one level of `[…]`, the url one
+// level of `(…)` or be `<…>`, the title is "…", '…' or (…). Only ASCII
+// whitespace ends a url, as in CommonMark (file names may hold U+3000).
+// Refs this misses are reported by `leftoverImages`, not dropped.
+const IMAGE_REF =
+    /!\[(?<alt>(?:[^[\]]|\[[^\]]*\])*)\]\(\s*(?:<(?<angle>[^<>\n]*)>|(?<bare>(?:[^ \t\r\n()]|\([^ \t\r\n()]*\))+))(?:\s+(?:"(?<dq>[^"]*)"|'(?<sq>[^']*)'|\((?<pq>[^)]*)\)))?\s*\)/g;
+type ImageRefGroups = Record<
+    "alt" | "angle" | "bare" | "dq" | "sq" | "pq",
+    string | undefined
+>;
 const EMPTY_IMAGE_REF = /!\[[^\]]*\]\(\s*\)/g;
-// Plain markdown that MDX rejects: autolinks, HTML comments, `<br>` /
-// `</br>`, and a `<` that cannot start a tag (`(>_<)`, `<数字>`).
-const AUTOLINK = /<((?:https?|mailto):[^\s<>]+)>/g;
-const HTML_COMMENT = /<!--([\s\S]*?)-->/g;
+// Plain markdown that MDX rejects: autolinks, `<br>` / `</br>`, and a `<`
+// that cannot start a tag (`(>_<)`, `<数字>`). Already escaped characters and
+// link destinations (`](<…>)`) are left alone.
+const AUTOLINK = /(?<!\]\()<((?:https?|mailto):[^\s<>]+)>/g;
 const BR = /<\/?br\s*\/?>/gi;
-const STRAY_LT = /<(?![A-Za-z/])/g;
+const STRAY_LT = /(?<!\\|\]\()<(?![A-Za-z/])/g;
 // `{` / `}` would start an MDX expression (`/t {player}`).
-const BRACE = /[{}]/g;
-// Fenced code blocks and code spans, which are copied as they are.
-const CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/;
+const BRACE = /(?<!\\)[{}]/g;
+// Fenced code, code spans and HTML comments. Code is copied as it is;
+// comments are dropped (hagaki renders neither raw HTML nor `{/* */}`).
+const VERBATIM = /(`{3,}|~{3,})[\s\S]*?\1|(`+)[^\n]*?\2|<!--[\s\S]*?-->/g;
 
-/** Apply `fn` to the parts of `markdown` outside code. */
+/** Apply `fn` to the parts of `markdown` outside code and comments. */
 function outsideCode(markdown: string, fn: (text: string) => string): string {
-    return markdown
-        .split(CODE)
-        .map((part, i) => (i % 2 === 1 ? part : fn(part)))
-        .join("");
+    let out = "";
+    let last = 0;
+    for (const m of markdown.matchAll(VERBATIM)) {
+        // A dropped comment keeps its newlines, so error lines stay right.
+        const kept = m[0].startsWith("<!--")
+            ? m[0].replace(/[^\n]/g, "")
+            : m[0];
+        out += fn(markdown.slice(last, m.index)) + kept;
+        last = m.index + m[0].length;
+    }
+    return out + fn(markdown.slice(last));
 }
+
+// `MAX_AVIF_BYTES` of `hagaki/image`, not imported: that module loads the
+// WASM encoder.
+const MAX_AVIF_BYTES = 500 * 1024;
 
 const mdxParser = unified().use(remarkParse).use(remarkMdx);
 
@@ -104,6 +124,51 @@ function postUuid(fileName: string, data: Record<string, unknown>): string {
     return isUuid(data.uuid) ? data.uuid : uuidv5(fileName, MIGRATE_NAMESPACE);
 }
 
+interface MdastNode {
+    type: string;
+    url?: string;
+    identifier?: string;
+    name?: string | null;
+    attributes?: { name?: string; value?: unknown }[];
+    children?: MdastNode[];
+    position?: { start: { line: number } };
+}
+
+/**
+ * Local images the rewrite missed (reference-style, `<img src>`, refs
+ * `IMAGE_REF` cannot match), as `line <n>: <url>`, so none is left silently.
+ */
+function leftoverImages(
+    tree: MdastNode,
+    prefixes: string[],
+    lineOffset: number,
+): string[] {
+    const definitions = new Map<string, string>();
+    const refs: [MdastNode, string | undefined][] = [];
+    const walk = (node: MdastNode) => {
+        if (node.type === "definition" && node.identifier) {
+            definitions.set(node.identifier, node.url ?? "");
+        } else if (node.type === "image") {
+            refs.push([node, node.url]);
+        } else if (node.type === "imageReference") {
+            refs.push([node, undefined]);
+        } else if (node.name === "img") {
+            const src = node.attributes?.find((a) => a.name === "src")?.value;
+            if (typeof src === "string") refs.push([node, src]);
+        }
+        node.children?.forEach(walk);
+    };
+    walk(tree);
+    return refs.flatMap(([node, url]) => {
+        const target = url ?? definitions.get(node.identifier ?? "") ?? "";
+        return prefixes.some((p) => target.startsWith(p))
+            ? [
+                  `line ${(node.position?.start.line ?? 0) + lineOffset}: ${target}`,
+              ]
+            : [];
+    });
+}
+
 /**
  * Turn one flat `<slug>.md` into a per-article post (pure apart from
  * `options.convert`):
@@ -111,15 +176,17 @@ function postUuid(fileName: string, data: Record<string, unknown>): string {
  * - `uuid` / `slug`: kept from the frontmatter when valid, otherwise the
  *   slug is the file name and the uuid a v5 of it (stable across re-runs).
  * - The source `date` becomes the first `modified` entry (hagaki reads the
- *   created date from there), unless the post already has `modified`.
+ *   created date from there), unless the post already has `modified` entries.
  * - `image:` becomes `thumbnail: { imageId, blurhash64 }`.
  * - Body images under `imagePrefixes` become `<Image … />` components;
  *   empty `![]()` references are dropped. Every image gets a v5 id of its
  *   file name in the post's uuid, so body and thumbnail share one asset.
- * - Plain markdown that MDX rejects (`<https://…>` autolinks, HTML
- *   comments, `<br>`, a stray `<`) is rewritten. Code is left as it is.
+ * - Plain markdown that MDX rejects (`<https://…>` autolinks, `<br>`, a
+ *   stray `<`, `{` / `}`) is rewritten, HTML comments and `<br>` are dropped
+ *   (hagaki never rendered them). Code is left as it is.
  *
- * @throws when a referenced image is missing or the body is not valid MDX.
+ * @throws when a referenced image is missing or left unconverted, or the
+ *   body is not valid MDX.
  */
 export async function migratePost(
     fileName: string,
@@ -127,39 +194,24 @@ export async function migratePost(
     options: MigratePostOptions,
 ): Promise<MigratedPost> {
     const { data, content } = parseFrontmatter(raw);
-    const slug =
-        typeof data.slug === "string" && data.slug
-            ? data.slug
-            : path.basename(fileName, path.extname(fileName));
+    // Lines before the body, so errors point at the source file's line.
+    const offset =
+        raw.slice(0, raw.length - content.length).split("\n").length - 1;
+    const sourceSlug =
+        typeof data.slug === "string" || typeof data.slug === "number"
+            ? String(data.slug)
+            : "";
+    const slug = sourceSlug || path.basename(fileName, path.extname(fileName));
     const uuid = postUuid(fileName, data);
+    const refFile = (g: ImageRefGroups) =>
+        localImage(g.angle ?? g.bare ?? "", options);
 
-    const converted = new Map<
-        string,
-        Promise<ConvertedImage & { id: string }>
-    >();
-    const image = (file: string) => {
-        let result = converted.get(file);
-        if (!result) {
-            const id = uuidv5(path.relative(options.imagesDir, file), uuid);
-            result = options
-                .convert(file)
-                .then((img) => ({ ...img, id }))
-                .catch((e) => {
-                    const reason = e instanceof Error ? e.message : e;
-                    throw new Error(
-                        `${fileName}: cannot convert ${path.basename(file)}: ${reason}`,
-                    );
-                });
-            converted.set(file, result);
-        }
-        return result;
-    };
-
-    // Convert every referenced image first, then rewrite with the results.
+    // Collect every referenced image (this may throw) before converting.
+    const files = new Set<string>();
     outsideCode(content, (text) => {
-        for (const [, , url] of text.matchAll(IMAGE_REF)) {
-            const file = url && localImage(url, options);
-            if (file) image(file);
+        for (const m of text.matchAll(IMAGE_REF)) {
+            const file = refFile(m.groups as ImageRefGroups);
+            if (file) files.add(file);
         }
         return text;
     });
@@ -167,44 +219,65 @@ export async function migratePost(
         typeof data.image === "string" && data.image
             ? localImage(data.image, options)
             : undefined;
-    if (thumbnailFile) image(thumbnailFile);
-    // Promise.all so a second failure is not left as an unhandled rejection.
+    if (thumbnailFile) files.add(thumbnailFile);
     const images = new Map(
         await Promise.all(
-            [...converted].map(async ([file, p]) => [file, await p] as const),
+            [...files].map(async (file) => {
+                const id = uuidv5(path.relative(options.imagesDir, file), uuid);
+                try {
+                    return [
+                        file,
+                        { ...(await options.convert(file)), id },
+                    ] as const;
+                } catch (e) {
+                    const reason = e instanceof Error ? e.message : e;
+                    throw new Error(
+                        `${fileName}: cannot convert ${path.basename(file)}: ${reason}`,
+                    );
+                }
+            }),
         ),
     );
 
+    // Generated tags are swapped in after the escapes, so their alt is kept.
+    const tags: string[] = [];
     const body = outsideCode(content, (text) =>
         text
             .replace(EMPTY_IMAGE_REF, "")
-            .replace(IMAGE_REF, (match, alt: string, url: string, title) => {
-                const file = localImage(url, options);
+            .replace(IMAGE_REF, (match, ...args) => {
+                const g = args.at(-1) as ImageRefGroups;
+                const file = refFile(g);
                 const img = file && images.get(file);
                 if (!img) return match;
-                return imageComponentMarkdown({
-                    id: img.id,
-                    blurhash: img.blurhash,
-                    width: img.width,
-                    height: img.height,
-                    alt: alt || title || "",
-                });
+                tags.push(
+                    imageComponentMarkdown({
+                        id: img.id,
+                        blurhash: img.blurhash,
+                        width: img.width,
+                        height: img.height,
+                        alt: g.alt || (g.dq ?? g.sq ?? g.pq) || "",
+                    }),
+                );
+                return `\0${tags.length - 1}\0`;
             })
             .replace(BRACE, "\\$&")
             .replace(AUTOLINK, "[$1]($1)")
-            .replace(
-                HTML_COMMENT,
-                (_, c: string) => `{/*${c.replaceAll("*/", "* /")}*/}`,
-            )
-            .replace(BR, "<br />")
+            .replace(BR, "")
             .replace(STRAY_LT, "\\<"),
-    );
+    ).replace(/\0(\d+)\0/g, (_, i: string) => tags[Number(i)] ?? "");
+    let tree: MdastNode;
     try {
-        mdxParser.parse(body);
+        tree = mdxParser.parse(body) as MdastNode;
     } catch (e) {
         const line = (e as { line?: number }).line;
         throw new Error(
-            `${fileName}${line ? `:${line}` : ""}: not valid MDX after migration, fix the source: ${e instanceof Error ? e.message : e}`,
+            `${fileName}${line ? `:${line + offset}` : ""}: not valid MDX after migration, fix the source: ${e instanceof Error ? e.message : e}`,
+        );
+    }
+    const leftover = leftoverImages(tree, options.imagePrefixes, offset);
+    if (leftover.length > 0) {
+        throw new Error(
+            `${fileName}: images not converted, rewrite them as ![alt](url): ${leftover.join(", ")}`,
         );
     }
 
@@ -228,7 +301,9 @@ export async function migratePost(
               }
             : {}),
     };
-    if (frontmatter.modified === undefined && created) {
+    const hasModified =
+        Array.isArray(rest.modified) && rest.modified.length > 0;
+    if (!hasModified && created) {
         frontmatter.modified = [{ date: created }];
     } else if (date !== undefined && !created) {
         // Keep a date it cannot read instead of dropping it.
@@ -259,10 +334,10 @@ export interface MigrateContentOptions extends MigratePostOptions {
  * `<contentDir>/<postsDir>/<uuid>/<postFile>` + `<assetsDir>/<id>.avif`.
  *
  * All-or-nothing: every post is converted and checked before anything is
- * written, and one error (missing image, invalid MDX, a uuid or slug that
- * another post already uses) aborts the whole run.
- * Posts whose post file already exists are skipped, so a re-run finishes an
- * interrupted migration. The source directories are never deleted.
+ * written, and one error (missing or unconverted image, invalid MDX, a uuid
+ * or slug another source file uses, a slug a post in `contentDir` uses)
+ * aborts the whole run. Posts whose uuid already has a post file are
+ * skipped, so a re-run finishes an interrupted migration. The source directories are never deleted.
  */
 export async function migrateContent(
     options: MigrateContentOptions,
@@ -270,7 +345,7 @@ export async function migrateContent(
     const layout = resolveContentLayout(options.layout);
     const postsDir = path.join(options.contentDir, layout.postsDir);
     const files = (await fs.readdir(options.sourceDir))
-        .filter((f) => f.endsWith(".md") || f.endsWith(".mdx"))
+        .filter((f) => f.endsWith(".md"))
         .sort();
 
     // `uuid …` / `slug …` → where it is used, so no two posts (new or already
@@ -319,7 +394,10 @@ export async function migrateContent(
             for (const k of keys) seen.set(k, file);
             posts.push(post);
         } catch (e) {
-            errors.push(e instanceof Error ? e.message : String(e));
+            const message = e instanceof Error ? e.message : String(e);
+            errors.push(
+                message.startsWith(file) ? message : `${file}: ${message}`,
+            );
         }
     }
     if (errors.length > 0) {
@@ -339,6 +417,11 @@ export async function migrateContent(
         }
         await fs.mkdir(path.join(dir, layout.assetsDir), { recursive: true });
         for (const img of post.images) {
+            if (img.avif.byteLength > MAX_AVIF_BYTES) {
+                console.warn(
+                    `warning: ${post.slug}: ${img.id}.avif is ${img.avif.byteLength} bytes, over the editor's ${MAX_AVIF_BYTES} byte upload cap`,
+                );
+            }
             await fs.writeFile(
                 path.join(dir, layout.assetsDir, `${img.id}.avif`),
                 img.avif,
@@ -353,7 +436,8 @@ export async function migrateContent(
 /**
  * Default {@link ConvertImage}: sharp (an optional peer dependency, loaded
  * only here) resizes to a 1920px long edge and encodes AVIF at quality 50,
- * the same settings as the browser pipeline in `hagaki/image`.
+ * the same settings as the browser pipeline in `hagaki/image` (whose 500 KB
+ * cap is only warned about here).
  */
 export async function sharpConvert(): Promise<ConvertImage> {
     let sharp: typeof import("sharp").default;

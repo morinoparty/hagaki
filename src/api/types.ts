@@ -26,8 +26,11 @@ export interface HistoryEntry {
  */
 export interface ImportedEdit {
     date: string;
-    /** Auth user id of the editor, in the same id space as git history. */
-    userId: string;
+    /**
+     * Auth user id of the editor, in the same id space as git history.
+     * Absent when only the date is known (`hagaki migrate` writes these).
+     */
+    userId?: string;
 }
 
 /**

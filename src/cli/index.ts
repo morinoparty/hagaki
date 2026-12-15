@@ -73,10 +73,10 @@ async function main() {
             const dryRun = values["dry-run"];
             await migrateContent({
                 sourceDir,
-                imagesDir: path.resolve(
-                    sourceDir,
-                    values["images-dir"] ?? "../img",
-                ),
+                // An explicit dir is cwd-relative like the others.
+                imagesDir: values["images-dir"]
+                    ? path.resolve(process.cwd(), values["images-dir"])
+                    : path.resolve(sourceDir, "../img"),
                 imagePrefixes: values["image-prefix"] ?? ["/img/", "../img/"],
                 contentDir: path.resolve(process.cwd(), values["content-dir"]),
                 layout: await readLayout(values.layout),
