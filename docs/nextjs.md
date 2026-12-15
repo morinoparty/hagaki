@@ -5,6 +5,10 @@ hagaki 本体はフレームワークに依存しない。このガイドは、N
 Workers に載せる構成で、テンプレート (`template/tanstack-workers`) と同じ配線を
 組むための例を示す。認証は better-auth を使う。
 
+Next.js 16 の `next build` (既定の Turbopack) は、エディタのページ
+(`@jsquash/avif` を読み込む `hagaki/editor` / `hagaki/pending-images`) で
+終わらないことがある (16.5.1 で確認)。その場合は `next build --webpack` でビルドする。
+
 コード例のパス (`app/...`、`lib/...`) と、`getAuth` / `canEdit` などアプリ側の
 関数は例である。`@morinoparty/hagaki` から import しているものは、すべて実際の export である。
 
@@ -33,7 +37,9 @@ GitHub のトークンは Secrets Store に置く (Worker secret でもよい)�
         // hagaki generate の生成物を配信するコンテンツ Worker
         "HAGAKI_CDN_BASE_URL": "https://wiki-content.<subdomain>.workers.dev",
         "HAGAKI_GITHUB_OWNER": "morinoparty",
-        "HAGAKI_GITHUB_REPO": "wiki-content"
+        "HAGAKI_GITHUB_REPO": "wiki-content",
+        // 編集を許すユーザー ID のカンマ区切り (3. の isEditor)
+        "HAGAKI_EDITOR_IDS": ""
     },
     // 保存直後 (コンテンツの deploy 前) の画像の橋渡し。オブジェクトは
     // 消さないので、images/ に有効期限のライフサイクルルールを付ける (7 日など)。
@@ -84,17 +90,31 @@ export function getHagakiClient(): HagakiClient {
 }
 ```
 
-## 3. 編集権限 (`canEdit`)
+## 3. 編集権限 (`isEditor` / `canEdit`)
 
 hagaki は権限を持たないので、アプリが決める。ユーザー ID は
 `userIdFromSession(session)` (better-auth の `session.user.id`) で、
 frontmatter の `editor` と履歴の `userId` もこの ID で揃う
 (DB を持たない構成では README の「ユーザー ID」を参照)。
 
+ソーシャルログインは誰でもサインインできるので、サインインだけでは
+書き込みを許さない。`isEditor` でサイト全体の編集者 (この例では許可リスト。
+ロールでもよい) に絞ってから、`canEdit` で記事ごとに判定する。
+リストが空なら誰も編集できない。
+
 ```ts
 // lib/can-edit.ts
 import "server-only";
 import type { HagakiClient, PostDetail } from "@morinoparty/hagaki";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+
+/** サイト全体の編集者か。GitHub を読む前に確かめる。 */
+export function isEditor(userId: string): boolean {
+    const { env } = getCloudflareContext();
+    return env.HAGAKI_EDITOR_IDS.split(",")
+        .map((id) => id.trim())
+        .includes(userId);
+}
 
 /** 例: editor に入っているか、記事を作った人なら編集できる。 */
 export async function canEdit(
@@ -104,7 +124,8 @@ export async function canEdit(
 ): Promise<boolean> {
     if (post.editor?.includes(userId)) return true;
     const creator = (await client.posts.firstCommit(post.uuid))?.userId;
-    // まだコミットのない新しい記事は、作ろうとしている本人が編集できる
+    // まだコミットのない新しい記事は、作ろうとしている編集者が編集できる
+    // (isEditor を通った人だけがここに来る)
     return creator === undefined || creator === userId;
 }
 ```
@@ -121,7 +142,7 @@ import { userIdFromSession } from "@morinoparty/hagaki/auth/better-auth";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getAuth } from "@/lib/auth";
-import { canEdit } from "@/lib/can-edit";
+import { canEdit, isEditor } from "@/lib/can-edit";
 import { getHagakiClient } from "@/lib/hagaki";
 import { PostEditor } from "./post-editor";
 
@@ -136,6 +157,7 @@ export default async function EditPage(props: {
     });
     const userId = userIdFromSession(session);
     if (!userId) redirect("/sign-in");
+    if (!isEditor(userId)) notFound();
 
     const client = getHagakiClient();
     const { post, isNew, sha } = await client.posts.getForEdit({ slug, uuid });
@@ -157,6 +179,10 @@ UUID の確認、AVIF の検証 (`validateAvifUpload`)、パスの組み立て�
 エラーのクラスは Server Action の境界を越えないので、`SaveConflictError` は
 `{ conflict: true }` として返す。
 
+記事は FormData に JSON で入れず、Server Action の引数として渡す。React の
+シリアライズは `Date` などを保つので、`extra` に入った YAML の日時などが
+保存のたびに文字列へ変わらない。
+
 ```ts
 // app/posts/[slug]/edit/actions.ts
 "use server";
@@ -172,10 +198,10 @@ import {
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { headers } from "next/headers";
 import { getAuth } from "@/lib/auth";
-import { canEdit } from "@/lib/can-edit";
+import { canEdit, isEditor } from "@/lib/can-edit";
 import { getHagakiClient } from "@/lib/hagaki";
 
-export async function savePostAction(form: FormData) {
+export async function savePostAction(post: PostDetail, form: FormData) {
     const session = await getAuth().api.getSession({
         headers: await headers(),
     });
@@ -184,8 +210,8 @@ export async function savePostAction(form: FormData) {
         defaultEmail: "noreply@example.com",
     });
     if (!userId || !committer) throw new Error("unauthorized");
+    if (!isEditor(userId)) throw new Error("forbidden");
 
-    const post = JSON.parse(String(form.get("post"))) as PostDetail;
     const client = getHagakiClient();
     const committed = isUuid(post.uuid)
         ? await client.posts.getFromRepo(post.uuid)
@@ -206,8 +232,9 @@ export async function savePostAction(form: FormData) {
     });
     const expectedSha = form.get("expectedSha");
 
+    let result: Awaited<ReturnType<typeof client.posts.save>>;
     try {
-        const result = await client.posts.save(post, {
+        result = await client.posts.save(post, {
             committer,
             images,
             removeImageIds: form.getAll("removeImageId").map(String),
@@ -215,27 +242,30 @@ export async function savePostAction(form: FormData) {
             expectedSha:
                 typeof expectedSha === "string" ? expectedSha : undefined,
         });
-        // 7. の /api/images を使う場合だけ: 検証済みの画像を R2 にも置く。
-        // posts.save が uuid / imageId と AVIF を確かめた後なので安全。
-        const { env } = getCloudflareContext();
-        await Promise.all(
-            images.map(({ imageId, content }) =>
-                env.HAGAKI_IMAGES.put(
-                    `images/${post.uuid}/${imageId}.avif`,
-                    content,
-                    { httpMetadata: { contentType: "image/avif" } },
-                ),
-            ),
-        );
-        return {
-            conflict: false as const,
-            sha: result.sha,
-            commitSha: result.commitSha,
-        };
     } catch (e) {
         if (e instanceof SaveConflictError) return { conflict: true as const };
         throw e;
     }
+
+    // 7. の /api/images を使う場合だけ: 検証済みの画像を R2 にも置く。
+    // posts.save が uuid / imageId と AVIF を確かめた後なので安全。
+    // コミットは済んでいるので、失敗しても新しい sha を返す (投げると
+    // クライアントが古い sha のまま次の保存で衝突扱いになる)。
+    const { env } = getCloudflareContext();
+    await Promise.all(
+        images.map(({ imageId, content }) =>
+            env.HAGAKI_IMAGES.put(
+                `images/${post.uuid}/${imageId}.avif`,
+                content,
+                { httpMetadata: { contentType: "image/avif" } },
+            ),
+        ),
+    ).catch((e) => console.error("R2 copy failed", e));
+    return {
+        conflict: false as const,
+        sha: result.sha,
+        commitSha: result.commitSha,
+    };
 }
 ```
 
@@ -302,8 +332,9 @@ export default function Editor(props: {
 ```
 
 `/api/images` を作らない場合は、`imagePreviewUrlFor` で CDN の URL を返す。
-page.tsx から `client.posts.imagePaths(uuid).urlPrefix` と `cdnBaseUrl` を渡し、
-`resolveCdnUrl(urlPrefix + id + ".avif", cdnBaseUrl)` を返す。
+page.tsx から `cdnBaseUrl` を渡し、`defaultImageUrl`
+(`@morinoparty/hagaki/react`) で
+`(id) => defaultImageUrl({ articleId: props.uuid, imageId: id, cdnBaseUrl })` とする。
 
 ```tsx
 // app/posts/[slug]/edit/post-editor.tsx
@@ -342,7 +373,6 @@ export function PostEditor(props: {
         );
         const kept = new Set(extractImageComponentIds(body));
         const form = new FormData();
-        form.set("post", JSON.stringify(post));
         if (sha) form.set("expectedSha", sha);
         for (const id of extractImageComponentIds(committedBody)) {
             if (!kept.has(id)) form.append("removeImageId", id);
@@ -351,7 +381,7 @@ export function PostEditor(props: {
             form.append("imageId", imageId);
             form.append("image", blob);
         }
-        const result = await savePostAction(form);
+        const result = await savePostAction(post, form);
         if (result.conflict) {
             alert("読み込んだ後に他の人が保存した。再読み込みする");
             return;
@@ -392,10 +422,23 @@ export function PostEditor(props: {
 CDN を先に読み、無ければ 5. の Server Action が R2 に置いたコピーを返すルートを作り、
 `urlFor={apiImageUrl}` で使う。
 
+`hagaki/react` は `createContext` を使い、配布物に `"use client"` が付いていない。
+Server Component から直接使うとビルドで失敗するので、`"use client"` の
+ファイルに置く。
+
 ```tsx
-<HagakiImageConfig articleId={post.uuid} urlFor={apiImageUrl}>
-    <HagakiMarkdown source={post.body} />
-</HagakiImageConfig>;
+// app/posts/[slug]/post-body.tsx
+"use client";
+import { apiImageUrl, HagakiImageConfig } from "@morinoparty/hagaki/react";
+import { HagakiMarkdown } from "@morinoparty/hagaki/react/mdx";
+
+export function PostBody(props: { uuid: string; body: string }) {
+    return (
+        <HagakiImageConfig articleId={props.uuid} urlFor={apiImageUrl}>
+            <HagakiMarkdown source={props.body} />
+        </HagakiImageConfig>
+    );
+}
 ```
 
 ```ts
