@@ -40,7 +40,7 @@ import {
     type ImageComponentContextValue,
     imageComponentJsx,
 } from "./image-jsx.js";
-import { defaultPlugins } from "./plugins.js";
+import { defaultPlugins, toolbarSupportPlugins } from "./plugins.js";
 import { Toolbar } from "./Toolbar.js";
 
 export interface HagakiEditorRootProps {
@@ -81,6 +81,12 @@ export interface HagakiEditorRootProps {
     imagePreviewUrlFor?: (id: string) => string;
     /** Optional autocompletion suggestions for the image dialog. */
     imageAutocompleteSuggestions?: string[];
+    /**
+     * Languages offered by the code block editor's language select
+     * (key → label). Replaces `defaultCodeBlockLanguages`; a plain text
+     * `""` entry is always added so fences in other languages load.
+     */
+    codeBlockLanguages?: Record<string, string>;
     className?: string;
     /** Shown while the editor is empty (MDXEditor's `placeholder`). */
     placeholder?: ReactNode;
@@ -259,6 +265,7 @@ function buildPlugins(
         quotePlugin(),
         thematicBreakPlugin(),
         markdownShortcutPlugin(),
+        ...toolbarSupportPlugins(props.codeBlockLanguages),
         pastePlugin,
     ];
 

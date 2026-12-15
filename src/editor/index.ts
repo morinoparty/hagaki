@@ -179,7 +179,9 @@ export {
 } from "./image-jsx.js";
 export {
     type DefaultPluginsOptions,
+    defaultCodeBlockLanguages,
     defaultPlugins,
     defaultToolbarContents,
+    fullToolbarContents,
 } from "./plugins.js";
 export type { HagakiEditorToolbarProps } from "./Toolbar.js";
