@@ -12,6 +12,7 @@
 - `dependencies` / `peerDependencies` に入れたものはバンドルされません (tsdown の既定)。
 - `lexical` は利用側の (`@mdxeditor/editor` と同じ) インスタンスを使う必要があるので、必ず external のままにしてください (`deps.neverBundle`)。`@jsquash/avif` も WASM を利用側の node_modules から読むので external のままにしてください。
 - React / `@mdxeditor/editor` / `@mdxeditor/gurx` / lexical は optional な peerDependencies です。エディタを使わない利用者が入れなくて済むようにしてください。
+- sharp も optional な peerDependency です。`hagaki migrate` の中で動的に `import()` し、ほかのコードから import しないでください (Workers の利用者に libvips を入れさせないため)。
 
 ## セキュリティ
 

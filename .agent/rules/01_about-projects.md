@@ -15,6 +15,7 @@ GitHub のリポジトリをコンテンツの保存先として、記事の読�
 - **エディタ** (`hagaki/editor`) - `@mdxeditor/editor` を薄く包んだ headless な React コンポーネント (`HagakiEditor`)。スタイルは持たず、`className` で指定する
 - **画像** (`hagaki/image`, `hagaki/pending-images`) - ブラウザで AVIF にエンコードし、保存するまではタブのメモリに置く。保存時に本文と同じコミットへ入れる
 - **CLI** (`hagaki generate`) - コンテンツリポジトリの manifest (`article/<uuid>/info.json` / `article.json` / `slug-index.json` / `categories.json`) を生成する
+- **CLI** (`hagaki migrate`) - フラットな `<slug>.md` + 画像を記事ごとのレイアウトへ移す。画像は sharp (optional な peerDependency) で AVIF + blurhash にする
 - **検索** (`hagaki/search`) - 記事から FlexSearch / MiniSearch 向けの検索ドキュメント配列を作る。本文のプレーンテキスト抽出と、辞書なしの日本語トークナイザ (bigram) を含む
 - **配信 worker** (`hagaki/content-worker`) - Workers Static Assets の前段に置く Hono アプリ。下書き (`draft: true`) の記事への直接アクセスを 404 にする
 
@@ -46,6 +47,7 @@ client の読み取り先は「配信済み (CDN)」と「リポジトリ (GitHu
 - Octokit (GitHub API)
 - React / `@mdxeditor/editor` / lexical (エディタ。いずれも optional な peerDependencies)
 - `@jsquash/avif` / blurhash (画像のエンコードとプレースホルダ)
+- sharp (`hagaki migrate` の画像変換だけで使う optional な peerDependency)
 - unified / remark-parse / remark-mdx / js-yaml (マークダウンと frontmatter の解析)
 - Hono (配信 worker)
 - pnpm 12 (`packageManager`) / Node.js 26.12 以上 (`.node-version`, `engines`)
