@@ -93,10 +93,12 @@ describe("migratePost", () => {
         const uuid = "0e95538c-f931-4616-8b39-88cb608c90b4";
         const kept = await migratePost(
             "x.md",
-            `---\nuuid: ${uuid}\n---\nbody\n`,
+            `---\nuuid: ${uuid}\nimage: https://x.test/a.png\n---\n{p}\n`,
             options(),
         );
         expect(kept).toMatchObject({ uuid, slug: "x" });
+        expect(kept.markdown).toContain("image: 'https://x.test/a.png'");
+        expect(kept.markdown).toContain("\\{p\\}");
     });
 
     it("rejects images outside the images dir and invalid MDX", async () => {
@@ -142,5 +144,14 @@ uuid: ${post?.uuid}
 # ok
 `);
         expect(await run()).toEqual([]);
+
+        // A new file may not take a slug a post in the content dir has.
+        await fs.writeFile(
+            path.join(sourceDir, "other.md"),
+            "---\nslug: ok\n---\n",
+        );
+        await expect(run()).rejects.toThrow(
+            `other.md: same slug ok as article/${post?.uuid}`,
+        );
     });
 });

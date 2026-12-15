@@ -61,6 +61,8 @@ const AUTOLINK = /<((?:https?|mailto):[^\s<>]+)>/g;
 const HTML_COMMENT = /<!--([\s\S]*?)-->/g;
 const BR = /<\/?br\s*\/?>/gi;
 const STRAY_LT = /<(?![A-Za-z/])/g;
+// `{` / `}` would start an MDX expression (`/t {player}`).
+const BRACE = /[{}]/g;
 // Fenced code blocks and code spans, which are copied as they are.
 const CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/;
 
@@ -97,6 +99,11 @@ function localImage(
     return file;
 }
 
+/** Frontmatter `uuid` when valid, otherwise a v5 of the file name. */
+function postUuid(fileName: string, data: Record<string, unknown>): string {
+    return isUuid(data.uuid) ? data.uuid : uuidv5(fileName, MIGRATE_NAMESPACE);
+}
+
 /**
  * Turn one flat `<slug>.md` into a per-article post (pure apart from
  * `options.convert`):
@@ -124,9 +131,7 @@ export async function migratePost(
         typeof data.slug === "string" && data.slug
             ? data.slug
             : path.basename(fileName, path.extname(fileName));
-    const uuid = isUuid(data.uuid)
-        ? data.uuid
-        : uuidv5(fileName, MIGRATE_NAMESPACE);
+    const uuid = postUuid(fileName, data);
 
     const converted = new Map<
         string,
@@ -135,7 +140,7 @@ export async function migratePost(
     const image = (file: string) => {
         let result = converted.get(file);
         if (!result) {
-            const id = uuidv5(path.basename(file), uuid);
+            const id = uuidv5(path.relative(options.imagesDir, file), uuid);
             result = options
                 .convert(file)
                 .then((img) => ({ ...img, id }))
@@ -185,6 +190,7 @@ export async function migratePost(
                     alt: alt || title || "",
                 });
             })
+            .replace(BRACE, "\\$&")
             .replace(AUTOLINK, "[$1]($1)")
             .replace(
                 HTML_COMMENT,
@@ -202,11 +208,15 @@ export async function migratePost(
         );
     }
 
-    const { image: _image, date, ...rest } = data;
+    const { image: sourceImage, date, ...rest } = data;
     const created = toIsoDate(date);
     const thumbnail = thumbnailFile && images.get(thumbnailFile);
     const frontmatter: Record<string, unknown> = {
         ...rest,
+        // An external or empty `image:` is kept as it was.
+        ...(!thumbnail && sourceImage !== undefined
+            ? { image: sourceImage }
+            : {}),
         slug,
         uuid,
         ...(thumbnail
@@ -244,18 +254,13 @@ export interface MigrateContentOptions extends MigratePostOptions {
     dryRun?: boolean;
 }
 
-const exists = (p: string) =>
-    fs.access(p).then(
-        () => true,
-        () => false,
-    );
-
 /**
  * Migrate every `<sourceDir>/*.md` into
  * `<contentDir>/<postsDir>/<uuid>/<postFile>` + `<assetsDir>/<id>.avif`.
  *
  * All-or-nothing: every post is converted and checked before anything is
- * written, and one error (missing image, invalid MDX) aborts the whole run.
+ * written, and one error (missing image, invalid MDX, a uuid or slug that
+ * another post already uses) aborts the whole run.
  * Posts whose post file already exists are skipped, so a re-run finishes an
  * interrupted migration. The source directories are never deleted.
  */
@@ -268,17 +273,42 @@ export async function migrateContent(
         .filter((f) => f.endsWith(".md") || f.endsWith(".mdx"))
         .sort();
 
+    // `uuid …` / `slug …` → where it is used, so no two posts (new or already
+    // in the content dir) share either. Slugs are compared as `hagaki
+    // generate` normalizes them, since it rejects duplicates later.
+    const seen = new Map<string, string>();
+    const existing = await fs
+        .readdir(postsDir, { withFileTypes: true })
+        .catch(() => []);
+    for (const entry of existing) {
+        if (!entry.isDirectory()) continue;
+        const where = `${layout.postsDir}/${entry.name}`;
+        const raw = await fs
+            .readFile(path.join(postsDir, entry.name, layout.postFile), "utf-8")
+            .catch(() => undefined);
+        // The post file is written last, so a directory without one is an
+        // interrupted run that this run finishes.
+        if (raw === undefined) continue;
+        seen.set(`uuid ${entry.name}`, where);
+        const { slug } = parseFrontmatter(raw).data;
+        if (typeof slug === "string")
+            seen.set(`slug ${toUrlSlug(slug)}`, where);
+    }
+
     const posts: MigratedPost[] = [];
     const errors: string[] = [];
-    // `uuid …` / `slug …` → file, so two posts can't share either (the slug
-    // as `hagaki generate` normalizes it, which rejects duplicates later).
-    const seen = new Map<string, string>();
     for (const file of files) {
         const raw = await fs.readFile(
             path.join(options.sourceDir, file),
             "utf-8",
         );
         try {
+            const uuid = postUuid(file, parseFrontmatter(raw).data);
+            if (seen.get(`uuid ${uuid}`) === `${layout.postsDir}/${uuid}`) {
+                // Written by an earlier run; skipped before converting images.
+                console.info(`skip ${file}: ${uuid} already exists`);
+                continue;
+            }
             const post = await migratePost(file, raw, options);
             const keys = [`uuid ${post.uuid}`, `slug ${toUrlSlug(post.slug)}`];
             const clash = keys.find((k) => seen.has(k));
@@ -287,11 +317,6 @@ export async function migrateContent(
                 continue;
             }
             for (const k of keys) seen.set(k, file);
-            // The post file is written last, so it marks a finished post.
-            if (await exists(path.join(postsDir, post.uuid, layout.postFile))) {
-                console.info(`skip ${file}: ${post.uuid} already exists`);
-                continue;
-            }
             posts.push(post);
         } catch (e) {
             errors.push(e instanceof Error ? e.message : String(e));

@@ -420,16 +420,16 @@ hagaki migrate --from content/wiki [--images-dir content/img] \
   `<Image imageId=… blurHash64=… width=… height=… alt=… />` に、
   frontmatter の `image:` は `thumbnail` に書き換える。`imageId` は記事の uuid と
   ファイル名から作る uuid v5 なので、本文とサムネイルで同じ画像は 1 つになる。
-  外部 URL の画像はそのまま残し、空の `![]()` は消す。
+  外部 URL の画像 (frontmatter の `image:` を含む) はそのまま残し、空の `![]()` は消す。
 - frontmatter の `date` は `modified: [{ date }]` に移す (作成日時は `modified[0].date`
   から読むため)。すでに `modified` がある記事では `date` を消すだけにする。
   ほかのキーはそのまま残る。
 - MDX では通らない書き方 (`<https://…>` の autolink、HTML コメント、`<br>` / `</br>`、
-  タグにならない `<`) は書き換える。コードブロックとコードスパンの中は変えない。
+  タグにならない `<`、式になる `{` / `}`) は書き換える。コードブロックとコードスパンの中は変えない。
   それでも MDX として解析できない本文 (`<player>` のように英字で始まる山かっこなど) は、
   ファイル名と行を表示して止まるので、元の markdown を直してから再実行する。
-- 画像が見つからない、MDX が壊れている、slug や uuid が重複している (slug は `hagaki generate` と同じく正規化して比べる) など、1 件でもエラーがあれば何も書かない。
-  `index.mdx` がすでにある記事は飛ばすので、途中で止まっても再実行で続きから書ける。
+- 画像が見つからない、MDX が壊れている、slug や uuid が移行元どうし、または `--content-dir` にある記事と重複している (slug は `hagaki generate` と同じく正規化して比べる) など、1 件でもエラーがあれば何も書かない。
+  `index.mdx` がすでにある記事は画像を変換する前に飛ばすので、途中で止まっても再実行で続きから書ける。
   移行元のディレクトリは消さない。確認が済んだら手で消し、`hagaki generate` を実行する。
 - `--dry-run` は画像を変換せず、ファイルの有無と MDX の解析だけを確かめて、書く予定の記事を表示する。
 
