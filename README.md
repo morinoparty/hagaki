@@ -77,6 +77,24 @@ const result = await hagaki.posts.save(post, {
 console.log(result.commitSha, result.commitUrl);
 ```
 
+同時編集で後から保存した人が上書きしないように、読み込んだ `index.mdx` の blob sha
+(`posts.getForEdit` / `posts.getFromRepo` の `sha`) を `expectedSha` に渡す。
+リポジトリの `index.mdx` がその sha でなくなっていれば、何も書かずに `SaveConflictError` を投げる。
+保存に成功したら `result.sha` (書き込んだ `index.mdx` の blob sha) を次の `expectedSha` にする。
+新しい記事 (`sha` が `null`) では省略する。省略すると従来どおり後勝ちで上書きする。
+
+```ts
+import { SaveConflictError } from "@morinoparty/hagaki";
+
+try {
+    sha = (await hagaki.posts.save(post, { expectedSha: sha ?? undefined }))
+        .sha;
+} catch (e) {
+    // 読み込んだ後に他の人が保存した。再読み込みしてもらう
+    if (!(e instanceof SaveConflictError)) throw e;
+}
+```
+
 ### 3. エディタを使う
 
 ```tsx
@@ -222,7 +240,7 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
 | `posts.list(options?)`                   | CDN    | `article.json` の記事一覧 (`ArticleSummary[]`)。`sortBy: created \| updated \| title`                         |
 | `posts.getBySlug(slug)`                  | CDN    | `slug-index.json` で uuid を引き、本文と `info.json` を返す                                                   |
 | `posts.getByUuid(uuid)`                  | CDN    | 同上 (uuid を直接指定)                                                                                        |
-| `posts.getFromRepo(uuid, { ref })`       | GitHub | リポジトリ上の `index.mdx`。`ref` で過去のリビジョン                                                          |
+| `posts.getFromRepo(uuid, { ref })`       | GitHub | リポジトリ上の `index.mdx` と blob の `sha`。`ref` で過去のリビジョン                                         |
 | `posts.getForEdit({ slug, uuid })`       | 両方   | エディタの loader 用。リポジトリの本文 + CDN の日付と `sha`、無ければ uuid を振った空の記事 (`isNew`)         |
 | `posts.isSlugTaken(slug, options?)`      | CDN    | `slug-index.json` で `exceptUuid` 以外の公開記事が slug を持つか。下書きと未デプロイのコミットは見えない      |
 | `posts.existsInRepo(uuid)`               | GitHub | 記事本体があるか                                                                                              |
@@ -233,7 +251,7 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
 | `posts.firstCommit(uuid)`                | GitHub | `index.mdx` に触れた最古のコミット (= 作成したコミット)。履歴の長さによらず最大 2 リクエスト。無ければ `null` |
 | `posts.diff(uuid, base, head)`           | GitHub | 2 コミット間の本文の unified diff                                                                             |
 | `posts.imagePaths(uuid)`                 | -      | 記事の画像のリポジトリ上のディレクトリと CDN の URL prefix (`ImagePathConfig`)                                |
-| `posts.save(post, options?)`             | GitHub | frontmatter と本文を保存。`images` / `removeImageIds` で画像の追加・削除も同じコミットにする (検証つき)       |
+| `posts.save(post, options?)`             | GitHub | frontmatter と本文を保存。`images` / `removeImageIds` で画像も同じコミットに。`expectedSha` で同時編集を検出  |
 | `categories.list()`                      | CDN    | `categories.json`。無ければ (404) `[]`                                                                        |
 | `files.get(path, ref?)`                  | GitHub | 任意ファイルの内容 (UTF-8)                                                                                    |
 | `files.getBinary(path, ref?)`            | GitHub | 任意ファイルのバイト列 (画像など)                                                                             |

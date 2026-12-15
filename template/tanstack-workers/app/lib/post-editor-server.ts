@@ -2,6 +2,7 @@ import {
     decodeImages,
     type EncodedImage,
     type PostDetail,
+    SaveConflictError,
 } from "@morinoparty/hagaki";
 import { createServerFn } from "@tanstack/react-start";
 import { requireSession } from "./auth-server";
@@ -18,6 +19,11 @@ interface CommitPostInput {
     images: EncodedImage[];
     /** Ids of committed images the body no longer references. */
     removeImageIds?: string[];
+    /**
+     * Blob sha of `index.mdx` this editor last loaded or saved; omitted for a
+     * new post. A newer commit by someone else turns the save into a conflict.
+     */
+    expectedSha?: string;
 }
 
 /**
@@ -55,7 +61,11 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
         const client = await getHagakiClient();
         // Repo body + CDN dates, or an empty post with a minted uuid. An
         // invalid `?uuid=` is ignored by getForEdit.
-        const { post: loaded, isNew } = await client.posts.getForEdit({
+        const {
+            post: loaded,
+            isNew,
+            sha,
+        } = await client.posts.getForEdit({
             slug: data.slug,
             uuid: data.knownUuid,
         });
@@ -70,6 +80,7 @@ export const getEditorPostFn = createServerFn({ method: "GET" })
             post: post as PostDetail & {
                 extra?: Record<string, FrontmatterValue>;
             },
+            sha,
             categories: await client.categories.list(),
             cdnBaseUrl: getStringEnv(env, "HAGAKI_CDN_BASE_URL"),
             // Where committed images are served, e.g. `/article/<uuid>/assets/`.
@@ -91,10 +102,21 @@ export const commitPostFn = createServerFn({ method: "POST" })
         // lib/committer.ts)。sub が hagaki の userId になる。
         const committer = await resolveCommitter();
         const client = await getHagakiClient();
-        return client.posts.save(data.post, {
-            committer,
-            images: decodeImages(data.images),
-            removeImageIds: data.removeImageIds,
-            checkSlug: true,
-        });
+        try {
+            const result = await client.posts.save(data.post, {
+                committer,
+                images: decodeImages(data.images),
+                removeImageIds: data.removeImageIds,
+                checkSlug: true,
+                expectedSha: data.expectedSha,
+            });
+            return { conflict: false as const, ...result };
+        } catch (e) {
+            // Error classes don't survive the server-fn boundary, so the
+            // conflict comes back as a tagged result for the editor.
+            if (e instanceof SaveConflictError) {
+                return { conflict: true as const };
+            }
+            throw e;
+        }
     });

@@ -65,6 +65,7 @@ export const Route = createFileRoute("/posts/$slug/edit")({
 function EditPostPage() {
     const {
         post: initial,
+        sha: initialSha,
         categories,
         cdnBaseUrl,
         imageUrlPrefix,
@@ -75,6 +76,8 @@ function EditPostPage() {
     // this against the unsaved body at commit time so any image references the
     // user removed from the post can be deleted in the same commit.
     const [committedBody, setCommittedBody] = useState(initial.body);
+    // Blob sha of that GitHub copy; a save refuses to overwrite a newer one.
+    const [sha, setSha] = useState(initialSha);
     const [statusMsg, setStatusMsg] = useState<StatusMessage | null>(null);
     const [saving, setSaving] = useState(false);
     const [imagesEncoding, setImagesEncoding] = useState(false);
@@ -111,8 +114,22 @@ function EditPostPage() {
                 committedBody,
             ).filter((id) => !kept.has(id));
             const result = await commitPostFn({
-                data: { post, images, removeImageIds },
+                data: {
+                    post,
+                    images,
+                    removeImageIds,
+                    expectedSha: sha ?? undefined,
+                },
             });
+            if (result.conflict) {
+                setStatusMsg({
+                    kind: "error",
+                    message:
+                        "読み込んだ後に他の人がこの記事を保存しました。内容を控えてから再読み込みしてください。",
+                });
+                return;
+            }
+            setSha(result.sha);
             // コミット済み本文だけ更新して、次の保存で同じ画像を再送しない
             // ようにする。コミットした画像も content deploy が終わるまで CDN
             // では 404 になるので、pending は破棄せず object URL のプレビューを

@@ -33,6 +33,7 @@ export type {
     CommitFilesInput,
     CommitFilesResult,
 } from "./api/tree-commit.js";
+export { SaveConflictError } from "./api/tree-commit.js";
 export type {
     ArticleInfo,
     ArticleSummary,
