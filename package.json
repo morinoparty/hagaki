@@ -123,7 +123,6 @@
         "@biomejs/biome": "2.6.11",
         "@mdxeditor/editor": "^4.5.0",
         "@mdxeditor/gurx": "^1.2.4",
-        "@types/js-yaml": "^3.12.10",
         "@types/node": "^26.6.6",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
