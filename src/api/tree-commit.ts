@@ -30,6 +30,35 @@ export interface CommitFilesInput {
     deletePaths?: string[];
     committer?: Committer;
     commitMessage: string;
+    /**
+     * Optimistic-concurrency check: refuse the commit with a
+     * {@link SaveConflictError} unless `path` has blob sha `sha` at the branch
+     * head this commit builds on. A branch that moves later still fails the
+     * commit, because the ref update is not forced.
+     */
+    expected?: { path: string; sha: string };
+}
+
+/**
+ * Thrown when a save's expected blob sha no longer matches the repository —
+ * someone else committed the file since it was loaded.
+ */
+export class SaveConflictError extends Error {
+    override name = "SaveConflictError";
+
+    constructor(
+        readonly path: string,
+        readonly expectedSha: string,
+        /**
+         * Blob sha found at the head; `null` when the file is gone or the
+         * contents API did not say (it only answers 409).
+         */
+        readonly actualSha: string | null,
+    ) {
+        super(
+            `${path} changed since it was loaded (expected blob ${expectedSha})`,
+        );
+    }
 }
 
 export interface CommitFilesResult {
@@ -39,6 +68,8 @@ export interface CommitFilesResult {
     paths: string[];
     /** Paths removed in this commit, if any. */
     deletedPaths: string[];
+    /** Blob sha of each entry of {@link paths}, in the same order. */
+    blobShas: string[];
 }
 
 export interface CommitFilesDeps {
@@ -102,6 +133,11 @@ export async function commitFiles(
         ref: `heads/${branch}`,
     });
     const baseCommitSha = refData.object.sha;
+    if (input.expected) {
+        const { path, sha } = input.expected;
+        const actual = await blobShaAt(deps, path, baseCommitSha);
+        if (actual !== sha) throw new SaveConflictError(path, sha, actual);
+    }
 
     const { data: baseCommit } = await octokit.rest.git.getCommit({
         owner,
@@ -170,7 +206,28 @@ export async function commitFiles(
         commitUrl: commit.html_url,
         paths: files.map((f) => f.path),
         deletedPaths: deletePaths,
+        blobShas: blobs.map((b) => b.sha),
     };
+}
+
+/** Blob sha of `path` at commit `ref`, or `null` when it does not exist. */
+async function blobShaAt(
+    deps: CommitFilesDeps,
+    path: string,
+    ref: string,
+): Promise<string | null> {
+    try {
+        const { data } = await deps.octokit.rest.repos.getContent({
+            owner: deps.owner,
+            repo: deps.repo,
+            path,
+            ref,
+        });
+        return !Array.isArray(data) && "sha" in data ? data.sha : null;
+    } catch (e) {
+        if ((e as { status?: number } | null)?.status === 404) return null;
+        throw e;
+    }
 }
 
 function dedupe(values: string[]): string[] {

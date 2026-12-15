@@ -11,6 +11,7 @@ import {
     bytesToBase64,
     type CommitFile,
     commitFiles,
+    SaveConflictError,
 } from "./tree-commit.js";
 import type { PostDetail, SaveResult } from "./types.js";
 
@@ -123,6 +124,13 @@ export interface SavePostOptions {
      * that are not deployed yet, so `generate` stays the backstop.
      */
     checkSlug?: boolean;
+    /**
+     * Blob sha of `index.mdx` the editor loaded (`posts.getForEdit`'s `sha`,
+     * then each save's `SaveResult.sha`). When set, the save throws a
+     * {@link SaveConflictError} instead of overwriting a newer commit by
+     * someone else. Omit it for a new post or to keep last-writer-wins.
+     */
+    expectedSha?: string;
 }
 
 export interface SavePostDeps {
@@ -241,56 +249,80 @@ export async function savePost(
                 deletePaths,
                 committer: options?.committer,
                 commitMessage,
+                ...(options?.expectedSha !== undefined && {
+                    expected: { path: filePath, sha: options.expectedSha },
+                }),
             },
         );
         return {
             commitSha: result.commitSha,
             commitUrl: result.commitUrl,
             path: filePath,
+            // index.mdx is the last file passed above.
+            sha: result.blobShas.at(-1) ?? "",
         };
     }
 
     const contentEncoded = bytesToBase64(new TextEncoder().encode(content));
 
-    let fileSha: string | undefined;
-    try {
-        const { data: fileData } = await octokit.rest.repos.getContent({
-            owner: repo.owner,
-            repo: repo.repo,
-            path: filePath,
-            ref: repo.branch,
-        });
-        if (!Array.isArray(fileData) && "sha" in fileData && fileData.sha) {
-            fileSha = fileData.sha;
-        }
-    } catch (e) {
-        if (
-            typeof e === "object" &&
-            e !== null &&
-            "status" in e &&
-            (e as { status?: number }).status !== 404
-        ) {
-            throw e;
+    const expectedSha = options?.expectedSha;
+    let fileSha = expectedSha;
+    // Without an expected sha, read the current one: last writer wins.
+    if (expectedSha === undefined) {
+        try {
+            const { data: fileData } = await octokit.rest.repos.getContent({
+                owner: repo.owner,
+                repo: repo.repo,
+                path: filePath,
+                ref: repo.branch,
+            });
+            if (!Array.isArray(fileData) && "sha" in fileData && fileData.sha) {
+                fileSha = fileData.sha;
+            }
+        } catch (e) {
+            if (
+                typeof e === "object" &&
+                e !== null &&
+                "status" in e &&
+                (e as { status?: number }).status !== 404
+            ) {
+                throw e;
+            }
         }
     }
 
     const committer = options?.committer;
-    const { data: commitData } =
-        await octokit.rest.repos.createOrUpdateFileContents({
-            owner: repo.owner,
-            repo: repo.repo,
-            path: filePath,
-            message: commitMessage,
-            content: contentEncoded,
-            branch: repo.branch,
-            sha: fileSha,
-            ...(committer && { committer, author: committer }),
-        });
+    let commitData: Awaited<
+        ReturnType<typeof octokit.rest.repos.createOrUpdateFileContents>
+    >["data"];
+    try {
+        ({ data: commitData } =
+            await octokit.rest.repos.createOrUpdateFileContents({
+                owner: repo.owner,
+                repo: repo.repo,
+                path: filePath,
+                message: commitMessage,
+                content: contentEncoded,
+                branch: repo.branch,
+                sha: fileSha,
+                ...(committer && { committer, author: committer }),
+            }));
+    } catch (e) {
+        // GitHub answers 409 when `sha` is not the file's current blob.
+        if (
+            expectedSha !== undefined &&
+            (e as { status?: number } | null)?.status === 409
+        ) {
+            throw new SaveConflictError(filePath, expectedSha, null);
+        }
+        throw e;
+    }
 
     return {
         commitSha: commitData.commit.sha ?? "",
         commitUrl: commitData.commit.html_url ?? "",
         path: filePath,
+        sha: commitData.content?.sha ?? "",
     };
 }
 

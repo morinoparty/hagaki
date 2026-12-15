@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { decodeImages, type SavePostOptions, savePost } from "./posts.js";
+import { SaveConflictError } from "./tree-commit.js";
 import type { PostDetail } from "./types.js";
 
 const uuid = "0e95538c-f931-4616-8b39-88cb608c90b4";
@@ -34,6 +35,9 @@ const post: PostDetail = {
 /** GitHub requests made by the last {@link save}. */
 let calls: string[] = [];
 
+/** Blob sha the fake repository holds for `index.mdx` at the head. */
+let headSha: string | null = "head";
+
 /** Run `savePost` against a fake octokit that records the tree commit. */
 async function save(
     options?: SavePostOptions,
@@ -45,6 +49,13 @@ async function save(
     let message = "";
     const octokit = {
         rest: {
+            repos: {
+                getContent: async (p: { ref: string }) => {
+                    calls.push(`getContent@${p.ref}`);
+                    if (headSha === null) throw { status: 404 };
+                    return { data: { sha: headSha } };
+                },
+            },
             git: {
                 getRef: async () => {
                     calls.push("getRef");
@@ -53,6 +64,7 @@ async function save(
                 getCommit: async () => ({ data: { tree: { sha: "t" } } }),
                 createBlob: async () => ({ data: { sha: "blob" } }),
                 createTree: async (p: { tree: typeof tree }) => {
+                    calls.push("createTree");
                     tree = p.tree;
                     return { data: { sha: "tree" } };
                 },
@@ -60,11 +72,14 @@ async function save(
                     message = p.message;
                     return { data: { sha: "c", html_url: "u" } };
                 },
-                updateRef: async () => ({}),
+                updateRef: async () => {
+                    calls.push("updateRef");
+                    return {};
+                },
             },
         },
     };
-    await savePost(
+    const result = await savePost(
         {
             octokit: octokit as never,
             repo: {
@@ -78,7 +93,7 @@ async function save(
         form,
         options,
     );
-    return { tree, message };
+    return { tree, message, result };
 }
 
 describe("savePost save boundary", () => {
@@ -198,5 +213,86 @@ describe("savePost save boundary", () => {
         // Drafts have no slug-index entry, and the post may own its slug.
         await save(options, { ...post, draft: true }, owner);
         await save(options, post, async () => uuid);
+    });
+});
+
+describe("savePost expectedSha", () => {
+    const removeImageIds = [imageId];
+
+    it("tree path: commits when the head blob matches", async () => {
+        headSha = "head";
+        const { result } = await save({ removeImageIds, expectedSha: "head" });
+        // The check reads the commit the new one builds on.
+        expect(calls).toContain("getContent@base");
+        expect(calls).toContain("updateRef");
+        expect(result.sha).toBe("blob");
+    });
+
+    it("tree path: refuses a changed or deleted post", async () => {
+        for (const sha of ["other", null]) {
+            headSha = sha;
+            await expect(
+                save({ removeImageIds, expectedSha: "head" }),
+            ).rejects.toThrow(SaveConflictError);
+            expect(calls).not.toContain("createTree");
+        }
+        headSha = "head";
+    });
+
+    /** `savePost` on the contents API path; `status` fails the write. */
+    async function saveContents(expectedSha?: string, status?: number) {
+        const reads: string[] = [];
+        let sentSha: string | undefined;
+        const octokit = {
+            rest: {
+                repos: {
+                    getContent: async () => {
+                        reads.push("getContent");
+                        throw { status: 404 };
+                    },
+                    createOrUpdateFileContents: async (p: { sha?: string }) => {
+                        sentSha = p.sha;
+                        if (status) throw { status };
+                        return {
+                            data: {
+                                commit: { sha: "c" },
+                                content: { sha: "n" },
+                            },
+                        };
+                    },
+                },
+            },
+        };
+        const result = await savePost(
+            {
+                octokit: octokit as never,
+                repo: { owner: "o", repo: "r", branch: "b", contentPath: "c" },
+            },
+            post,
+            { expectedSha },
+        );
+        return { reads, sentSha, result };
+    }
+
+    it("contents path: sends the expected sha without re-reading", async () => {
+        const { reads, sentSha, result } = await saveContents("loaded");
+        expect(reads).toEqual([]);
+        expect(sentSha).toBe("loaded");
+        expect(result.sha).toBe("n");
+    });
+
+    it("contents path: turns GitHub's 409 into a conflict", async () => {
+        await expect(saveContents("loaded", 409)).rejects.toThrow(
+            SaveConflictError,
+        );
+        await expect(saveContents("loaded", 500)).rejects.toEqual({
+            status: 500,
+        });
+    });
+
+    it("new post: no expected sha keeps the old flow", async () => {
+        const { reads, sentSha } = await saveContents();
+        expect(reads).toEqual(["getContent"]);
+        expect(sentSha).toBeUndefined();
     });
 });

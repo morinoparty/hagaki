@@ -199,6 +199,11 @@ export interface SaveResult {
     commitSha: string;
     commitUrl: string;
     path: string;
+    /**
+     * Blob sha of the `index.mdx` just written; pass it as the next save's
+     * `expectedSha`.
+     */
+    sha: string;
 }
 
 export interface CommitWithChecks {

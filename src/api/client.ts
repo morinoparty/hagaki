@@ -65,12 +65,13 @@ export interface HagakiClient {
          * Read a post from the repository instead of the CDN, so an editor
          * sees commits that have not been deployed yet. Pass `ref` to read an
          * older revision. `created` / `updated` are `null` here — they come
-         * from the generated `info.json`, which only the CDN has.
+         * from the generated `info.json`, which only the CDN has. `sha` is the
+         * blob sha of `index.mdx`, for `posts.save`'s `expectedSha`.
          */
         getFromRepo(
             uuid: string,
             options?: { ref?: string },
-        ): Promise<PostDetail | null>;
+        ): Promise<(PostDetail & { sha: string }) | null>;
         /**
          * Everything an editor loader needs: the repository copy of the post
          * with the CDN's `created` / `updated`, or an empty post with a
@@ -195,13 +196,15 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
     async function getFromRepo(
         uuid: string,
         options?: { ref?: string },
-    ): Promise<PostDetail | null> {
+    ): Promise<(PostDetail & { sha: string }) | null> {
         const file = await getFile(
             await filesDeps(),
             postPath(uuid),
             options?.ref,
         );
-        return file ? parsePostMarkdown(file.text, uuid) : null;
+        return file
+            ? { ...parsePostMarkdown(file.text, uuid), sha: file.sha }
+            : null;
     }
 
     async function listUuidsInRepo(): Promise<string[]> {
