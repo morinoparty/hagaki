@@ -7,6 +7,7 @@ import { v5 as uuidv5 } from "uuid";
 import { toIsoDate } from "../api/content.js";
 import { parseFrontmatter, stringifyFrontmatter } from "../api/frontmatter.js";
 import { type ContentLayout, resolveContentLayout } from "../api/layout.js";
+import { toUrlSlug } from "../api/slug.js";
 import { blurhashToBase64 } from "../markdown/blurhash64.js";
 import { imageComponentMarkdown } from "../markdown/image-jsx.js";
 import { isUuid } from "../uuid.js";
@@ -269,7 +270,9 @@ export async function migrateContent(
 
     const posts: MigratedPost[] = [];
     const errors: string[] = [];
-    const uuids = new Map<string, string>();
+    // `uuid …` / `slug …` → file, so two posts can't share either (the slug
+    // as `hagaki generate` normalizes it, which rejects duplicates later).
+    const seen = new Map<string, string>();
     for (const file of files) {
         const raw = await fs.readFile(
             path.join(options.sourceDir, file),
@@ -277,12 +280,13 @@ export async function migrateContent(
         );
         try {
             const post = await migratePost(file, raw, options);
-            const other = uuids.get(post.uuid);
-            if (other) {
-                errors.push(`${file}: same uuid ${post.uuid} as ${other}`);
+            const keys = [`uuid ${post.uuid}`, `slug ${toUrlSlug(post.slug)}`];
+            const clash = keys.find((k) => seen.has(k));
+            if (clash) {
+                errors.push(`${file}: same ${clash} as ${seen.get(clash)}`);
                 continue;
             }
-            uuids.set(post.uuid, file);
+            for (const k of keys) seen.set(k, file);
             // The post file is written last, so it marks a finished post.
             if (await exists(path.join(postsDir, post.uuid, layout.postFile))) {
                 console.info(`skip ${file}: ${post.uuid} already exists`);

@@ -117,13 +117,20 @@ describe("migrateContent", () => {
         await fs.mkdir(sourceDir);
         await fs.writeFile(path.join(sourceDir, "ok.md"), "# ok\n");
         await fs.writeFile(path.join(sourceDir, "bad.md"), "a <b> c\n");
+        await fs.writeFile(
+            path.join(sourceDir, "p.md"),
+            "---\nslug: ok\n---\n",
+        );
         const run = () =>
             migrateContent({ ...options(), sourceDir, contentDir });
 
-        await expect(run()).rejects.toThrow("nothing was written");
+        await expect(run()).rejects.toThrow(
+            /bad.md:1[\s\S]*same slug ok as ok.md/,
+        );
         await expect(fs.access(contentDir)).rejects.toThrow();
 
         await fs.rm(path.join(sourceDir, "bad.md"));
+        await fs.rm(path.join(sourceDir, "p.md"));
         const [post] = await run();
         const written = path.join(contentDir, "article", post?.uuid ?? "");
         expect(
