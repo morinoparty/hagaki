@@ -61,7 +61,8 @@ function walkArticle(
  * Load the git history of every article under `<contentDir>/<postsDir>` with
  * two git processes, instead of one full-history `git log` per article.
  * The returned lookup gives the commits that touched an article directory,
- * oldest first — exactly what `git log -- <postsDir>/<dir>` lists. The user
+ * oldest first — exactly what `git log -- <postsDir>/<dir>` lists (the name
+ * is matched literally, not as a pathspec glob). The user
  * id is recovered from the committer-name convention `"name (<id>)"`
  * (`makeCommitter`'s default format). Requires a full clone — in Actions,
  * check out with `fetch-depth: 0`. Outside a git checkout (or without git)
@@ -75,7 +76,12 @@ export async function loadGitHistory(
     try {
         const { stdout } = await execFileAsync(
             "git",
-            ["log", "--format=%H%x09%P%x09%ct%x09%aI%x09%an"],
+            [
+                "log",
+                // `log.showSignature` would mix signature lines into stdout.
+                "--no-show-signature",
+                "--format=%H%x09%P%x09%ct%x09%aI%x09%an",
+            ],
             { cwd: contentDir, maxBuffer },
         );
         for (const line of stdout.split("\n")) {
@@ -122,6 +128,9 @@ export async function loadGitHistory(
             ],
             { cwd: contentDir, maxBuffer },
         );
+        // An early exit of git surfaces as the rejection of `diff`; without
+        // this handler the EPIPE on stdin would crash the process instead.
+        diff.child.stdin?.on("error", () => {});
         diff.child.stdin?.end(pairs.map((p) => `${p.input}\n`).join(""));
         const prefix = `${postsDir}/`;
         let index = -1;

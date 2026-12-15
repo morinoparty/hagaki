@@ -95,6 +95,46 @@ describe("loadGitHistory", () => {
         expect(history("a")[0]).toMatchObject({ source: "git", userId: "u1" });
     });
 
+    it("ignores log.showSignature on signed commits", async () => {
+        const root = await fs.mkdtemp(path.join(tmpdir(), "hagaki-sig-"));
+        const key = path.join(root, "key");
+        execFileSync("ssh-keygen", [
+            "-q",
+            "-t",
+            "ed25519",
+            "-N",
+            "",
+            "-f",
+            key,
+        ]);
+        const repo = path.join(root, "repo");
+        await fs.mkdir(path.join(repo, "article", "a"), { recursive: true });
+        await fs.writeFile(path.join(repo, "article", "a", "index.mdx"), "a");
+        const git = (...args: string[]) =>
+            execFileSync("git", args, { cwd: repo, encoding: "utf-8" });
+        git("init", "-q");
+        git("add", "-A");
+        git(
+            ...["-c", "user.name=alice (u1)", "-c", "user.email=a@example.com"],
+            ...["-c", "gpg.format=ssh", "-c", `user.signingkey=${key}`],
+            ...["commit", "-q", "-S", "-m", "c"],
+        );
+        const env = {
+            GIT_CONFIG_COUNT: "1",
+            GIT_CONFIG_KEY_0: "log.showSignature",
+            GIT_CONFIG_VALUE_0: "true",
+        };
+        Object.assign(process.env, env);
+        try {
+            const history = await loadGitHistory(repo, "article");
+            expect(history("a").map((e) => e.commit)).toEqual([
+                git("rev-parse", "HEAD").trim(),
+            ]);
+        } finally {
+            for (const k of Object.keys(env)) delete process.env[k];
+        }
+    });
+
     it("returns empty histories outside a git checkout", async () => {
         const dir = await fs.mkdtemp(path.join(tmpdir(), "hagaki-nogit-"));
         const history = await loadGitHistory(dir, "article");
