@@ -204,9 +204,10 @@ export function parseExtraFrontmatter(
 export async function listPosts(
     deps: ContentFetcherDeps,
     options?: GetAllPostsOptions,
+    signal?: AbortSignal,
 ): Promise<ArticleSummary[]> {
     const url = joinUrl(deps.config.cdnBaseUrl, postsPath(deps));
-    const res = await deps.fetchImpl(url);
+    const res = await deps.fetchImpl(url, signal && { signal });
     if (!res.ok) throw new Error(`Failed to fetch posts: ${res.status}`);
     const posts = (await res.json()) as ArticleSummary[];
 
@@ -229,7 +230,7 @@ export async function listPosts(
 }
 
 /**
- * Wait until the CDN's `article.json` lists `uuid` — i.e. a commit that added
+ * Wait until the CDN's posts manifest (`article.json`) lists `uuid` — i.e. a commit that added
  * the post has been deployed. Resolves `false` on timeout. Drafts never
  * appear, and a post that was already listed resolves at once.
  */
@@ -240,8 +241,10 @@ export async function waitForPostOnCdn(
 ): Promise<boolean> {
     const id = uuid.toLowerCase();
     return pollUntil(
-        async () =>
-            (await listPosts(deps)).some((p) => p.uuid.toLowerCase() === id),
+        async (signal) =>
+            (await listPosts(deps, undefined, signal)).some(
+                (p) => p.uuid.toLowerCase() === id,
+            ),
         (listed) => listed,
         options,
     );

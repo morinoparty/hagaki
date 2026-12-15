@@ -153,7 +153,7 @@ export interface HagakiClient {
          */
         save(post: PostDetail, options?: SavePostOptions): Promise<SaveResult>;
         /**
-         * Poll the CDN's `article.json` until it lists `uuid` (a new post's
+         * Poll the CDN's posts manifest (`article.json`) until it lists `uuid` (a new post's
          * commit is deployed). `false` on timeout. Drafts never appear.
          */
         waitForDeploy(uuid: string, options?: PollOptions): Promise<boolean>;
@@ -375,7 +375,7 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
             },
             async waitForDeploy(uuid, options) {
                 return waitForPostOnCdn(
-                    { config: requireContent(), fetchImpl },
+                    { config: requireContent(), fetchImpl, layout },
                     uuid,
                     options,
                 );
@@ -412,15 +412,7 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
         },
         commits: {
             async getWithChecks(sha) {
-                const octokit = await getOctokit();
-                return getCommitWithChecks(
-                    {
-                        octokit,
-                        owner: config.github.owner,
-                        repo: config.github.repo,
-                    },
-                    sha,
-                );
+                return getCommitWithChecks(await commitsDeps(), sha);
             },
             async status(sha, options) {
                 return getCommitStatus(await commitsDeps(), sha, options);
@@ -428,7 +420,8 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
             async waitForStatus(sha, options) {
                 const deps = await commitsDeps();
                 return pollUntil(
-                    () => getCommitStatus(deps, sha, options),
+                    (signal) =>
+                        getCommitStatus(deps, sha, { ...options, signal }),
                     (s) => s.state !== "pending",
                     options,
                 );

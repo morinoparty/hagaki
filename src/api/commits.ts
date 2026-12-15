@@ -44,6 +44,7 @@ export interface CheckRun {
  */
 export type CommitState = "pending" | "success" | "failure";
 
+/** Check runs of one commit and their combined state. */
 export interface CommitStatus {
     sha: string;
     state: CommitState;
@@ -51,12 +52,15 @@ export interface CommitStatus {
     checkRuns: CheckRun[];
 }
 
+/** Options of `commits.status` / `commits.waitForStatus`. */
 export interface CommitStatusOptions {
     /**
      * Keep only the matching runs, e.g.
      * `(run) => run.name.startsWith("Workers Builds:")`.
      */
     filter?: (run: CheckRun) => boolean;
+    /** Cancels the GitHub request. */
+    signal?: AbortSignal;
 }
 
 const OK_CONCLUSIONS = new Set(["success", "neutral", "skipped"]);
@@ -81,7 +85,13 @@ export async function getCommitStatus(
     // gets more.
     const res = await octokit.request(
         "GET /repos/{owner}/{repo}/commits/{ref}/check-runs",
-        { owner, repo, ref: sha, per_page: 100 },
+        {
+            owner,
+            repo,
+            ref: sha,
+            per_page: 100,
+            request: { signal: options?.signal },
+        },
     );
     const runs: CheckRun[] = res.data.check_runs.map((r) => ({
         id: Number(r.id),
