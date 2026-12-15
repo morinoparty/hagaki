@@ -406,6 +406,39 @@ export default defineConfig({
 
 一式は [`template/content-worker`](./template/content-worker) にある。
 
+## 検索インデックス (`hagaki/search`)
+
+`posts.list()` / `posts.getByUuid()` の結果から、FlexSearch / MiniSearch に
+そのまま渡せる検索ドキュメントの配列を作る。どこでも動くので、ビルド時に
+JSON を書き出して CDN で配信できる。
+
+```ts
+import { buildSearchDocuments, tokenize } from "@morinoparty/hagaki/search";
+
+const posts = await Promise.all(
+    (await hagaki.posts.list()).map((p) => hagaki.posts.getByUuid(p.uuid)),
+);
+const docs = buildSearchDocuments(posts.filter((p) => p !== null));
+// [{ id: uuid, slug, title, description?, category?, updated, body, terms }]
+```
+
+- `body` は本文のプレーンテキスト (`extractPlainText`)。マークダウン記法、
+  `<Image />` などの JSX、`{式}`、生 HTML、`:::note` / `::img{…}` などの
+  directive の記法を落とし、中の文字は残す。MDX として読めない本文は
+  プレーンなマークダウンとして読む。
+- `terms` はタイトル・説明・本文をトークナイズした語を空白でつないだもの。
+  検索ライブラリでは `terms` を空白区切りで索引し、検索語も同じトークナイザ
+  (`tokenize`) で分割する。
+- 既定の `tokenize` は辞書なし。NFKC 正規化と小文字化のあと文字種
+  (漢字 / ひらがな / カタカナ / 英数字) で区切り、日本語は 2 文字ずつ
+  (bigram) に分ける。1 文字の検索語は 1 文字だけの語にしか当たらない
+  (`猫` で `子猫` は見つからない)。TinySegmenter などを使うなら
+  `{ tokenizer }` で差し替える。
+- `draft: true` の記事は含めない。
+
+ビルド時に `search-index.json` を作る例は
+[`template/content-worker/scripts/search-index.mjs`](./template/content-worker/scripts/search-index.mjs)。
+
 ## 本文の画像 URL (`hagaki/react`)
 
 `<Image>` の既定の URL は CDN 上のコミット済みの画像
@@ -432,6 +465,7 @@ export default defineConfig({
 | `hagaki/image`            | AVIF エンコードと blurhash (`processImage` など)、`validateAvifUpload` | エンコードはブラウザ、検証はどこでも |
 | `hagaki/markdown`         | `<Image />` の組み立て・抽出、画像パスの差分、blurhash ユーティリティ  | どこでも                             |
 | `hagaki/pending-images`   | 保存前の画像を置くメモリ上のストア                                     | ブラウザ                             |
+| `hagaki/search`           | `buildSearchDocuments` / `extractPlainText` / `tokenize` (検索用)      | どこでも                             |
 | `hagaki/auth/better-auth` | `committerFromBetterAuth`、`userIdFromSession`、`mapOAuthProfile`      | どこでも                             |
 | `hagaki/content-worker`   | `createContentApp`                                                     | Workers                              |
 

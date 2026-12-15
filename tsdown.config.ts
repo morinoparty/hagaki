@@ -10,6 +10,7 @@ export default defineConfig([
             image: "src/image.ts",
             markdown: "src/markdown.ts",
             "pending-images": "src/pending-images.ts",
+            search: "src/search.ts",
             "auth/better-auth": "src/auth/better-auth.ts",
             "content-worker": "src/content-worker/index.ts",
         },
