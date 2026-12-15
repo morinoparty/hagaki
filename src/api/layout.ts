@@ -49,9 +49,11 @@ const SEGMENT = /^[A-Za-z0-9._-]+$/;
 
 /**
  * Fill a partial layout with {@link DEFAULT_CONTENT_LAYOUT}. Throws on an
- * unknown key (a typo would otherwise fall back to the default silently) or
- * a name that is not a single plain segment (`[A-Za-z0-9._-]`, not `.` /
- * `..`).
+ * unknown key (a typo would otherwise fall back to the default silently), a
+ * name that is not a single plain segment (`[A-Za-z0-9._-]`, not `.` /
+ * `..`), or names that share a directory and collide (with each other or
+ * with the fixed `categories` / `info.json`), which would make
+ * `hagaki generate` overwrite one file with another.
  */
 export function resolveContentLayout(
     layout?: Partial<ContentLayout>,
@@ -73,6 +75,21 @@ export function resolveContentLayout(
             );
         }
         resolved[key as keyof ContentLayout] = value;
+    }
+    const r = resolved;
+    for (const names of [
+        // Content root.
+        [r.postsDir, r.postsManifest, r.slugIndex, r.categoriesManifest],
+        // Content root, with the fixed categories source dir.
+        [r.postsDir, "categories"],
+        // One post directory, with the generated `info.json`.
+        [r.postFile, r.assetsDir, "info.json"],
+    ]) {
+        if (new Set(names).size !== names.length) {
+            throw new Error(
+                `hagaki: layout names must differ, got ${JSON.stringify(names)}`,
+            );
+        }
     }
     return resolved;
 }

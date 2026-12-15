@@ -24,6 +24,9 @@ export default defineConfig({
             // GitHub OAuth App used for sign-in (an example provider). Its
             // callback URL is `<origin>/api/auth/callback/github`.
             AUTH_GITHUB_CLIENT_ID: bindings.text("set-your-github-client-id"),
+            // Comma-separated numeric GitHub user ids allowed to edit. Any
+            // GitHub account can sign in, so empty means nobody can write.
+            AUTH_GITHUB_ALLOWED_IDS: bindings.text(""),
             // Worker secrets: `.dev.vars` locally, `cf deploy --secrets-file`
             // (or the dashboard) in production.
             HAGAKI_GITHUB_TOKEN: bindings.secret(),

@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { generateManifests } from "../cli/generate.js";
 import { createContentApp } from "../content-worker/index.js";
 import { defaultImageUrl } from "../render/Image.js";
@@ -99,9 +99,26 @@ describe("resolveContentLayout", () => {
         expect(() => resolveContentLayout({ assetsDir: ".." })).toThrow();
         expect(() => resolveContentLayout({ postsDir: "a/b" })).toThrow();
     });
+
+    it("rejects names that would overwrite each other", () => {
+        expect(() => resolveContentLayout({ postFile: "info.json" })).toThrow(
+            /must differ/,
+        );
+        expect(() =>
+            resolveContentLayout({ slugIndex: "article.json" }),
+        ).toThrow(/must differ/);
+        expect(() => resolveContentLayout({ postsDir: "categories" })).toThrow(
+            /must differ/,
+        );
+    });
 });
 
 describe("a non-default layout end to end", () => {
+    let tmp: string | undefined;
+    afterEach(async () => {
+        if (tmp) await fs.rm(tmp, { recursive: true, force: true });
+    });
+
     it("save → generate → worker → posts.getByUuid → Image", async () => {
         // 1. save: the body and image land under the layout's names.
         const { result, paths } = await saveTree(uuid, false);
@@ -110,6 +127,7 @@ describe("a non-default layout end to end", () => {
 
         // Write what was committed (plus a draft) into a content checkout.
         const dir = await fs.mkdtemp(path.join(tmpdir(), "hagaki-layout-"));
+        tmp = dir;
         for (const [id, draft] of [
             [uuid, false],
             [draftUuid, true],

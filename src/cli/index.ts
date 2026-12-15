@@ -24,9 +24,19 @@ async function main() {
                     layout: { type: "string" },
                 },
             });
-            const layout = values.layout
-                ? JSON.parse(await fs.readFile(values.layout, "utf-8"))
-                : undefined;
+            // `!== undefined`: an empty `--layout ""` must fail, not fall back.
+            const layout =
+                values.layout !== undefined
+                    ? JSON.parse(await fs.readFile(values.layout, "utf-8"))
+                    : undefined;
+            if (
+                layout !== undefined &&
+                (typeof layout !== "object" ||
+                    layout === null ||
+                    Array.isArray(layout))
+            ) {
+                throw new Error("hagaki: --layout must be a JSON object");
+            }
             await generateManifests(
                 path.resolve(process.cwd(), values["content-dir"]),
                 layout,

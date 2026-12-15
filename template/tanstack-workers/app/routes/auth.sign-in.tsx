@@ -82,7 +82,7 @@ function SignInPage() {
                 <>
                     <p className="text-muted-foreground">
                         記事の閲覧は誰でもできますが、編集・保存には GitHub
-                        でのサインインが必要です。
+                        でのサインインと、編集者としての許可が必要です。
                     </p>
                     <Button type="button" disabled={busy} onClick={onSignIn}>
                         {busy ? "リダイレクト中…" : "GitHub でサインイン"}

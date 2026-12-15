@@ -64,3 +64,14 @@ export function getAuth(): Promise<Auth> {
     }
     return auth;
 }
+
+/**
+ * `AUTH_GITHUB_ALLOWED_IDS` (GitHub の数値 ID のカンマ区切り) に `id` が
+ * 載っているか。GitHub アカウントは誰でも作れるので、編集はこの許可
+ * リストで絞る (lib/auth-server.ts)。空なら誰も編集できない。
+ */
+export function isAllowedEditor(id: string): boolean {
+    return (env.AUTH_GITHUB_ALLOWED_IDS ?? "")
+        .split(",")
+        .some((allowed: string) => allowed.trim() === id);
+}

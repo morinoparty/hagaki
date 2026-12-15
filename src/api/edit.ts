@@ -50,10 +50,11 @@ export function createEmptyPost(ref: PostRef = {}): PostDetail {
 export interface GetForEditDeps {
     content: ContentFetcherDeps;
     files: FilesDeps;
-    /** Repo directory holding `<uuid>/<postFile>`, without a trailing `/`. */
+    /**
+     * Repo directory holding `<uuid>/<postFile>` (`postFile` from
+     * `content.layout`), without a trailing `/`.
+     */
     contentPath: string;
-    /** Post body file name. Defaults to `index.mdx`. */
-    postFile?: string;
 }
 
 /**
@@ -75,7 +76,7 @@ export async function getPostForEdit(
     const readFile = (id: string) =>
         getFile(
             deps.files,
-            `${deps.contentPath}/${id}/${deps.postFile ?? DEFAULT_CONTENT_LAYOUT.postFile}`,
+            `${deps.contentPath}/${id}/${(deps.content.layout ?? DEFAULT_CONTENT_LAYOUT).postFile}`,
         );
     let cdn: Awaited<ReturnType<typeof getPostByUuid>> = null;
     let uuid = knownUuid;

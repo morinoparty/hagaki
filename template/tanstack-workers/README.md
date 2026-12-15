@@ -24,6 +24,10 @@ TanStack Start + Cloudflare Workers + [hagaki](../../) の編集・閲覧 UI。
 
 公開してよい値は `cloudflare.config.ts` の `env` に書く
 (`HAGAKI_CDN_BASE_URL` は content-worker の URL に合わせる)。
+GitHub アカウントは誰でも作れてサインインできるので、編集・保存
+(`requireSession`) は `AUTH_GITHUB_ALLOWED_IDS` に書いた GitHub の数値 ID
+(カンマ区切り、`https://api.github.com/users/<login>` の `id`) のユーザー
+だけに許す。空のままだと誰も編集できない。
 secret は 3 つある。
 
 | secret                      | 内容                                                                      |

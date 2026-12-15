@@ -264,7 +264,6 @@ export function createHagakiClient(config: HagakiConfig): HagakiClient {
                         },
                         files: await filesDeps(),
                         contentPath,
-                        postFile: layout.postFile,
                     },
                     ref,
                 );
