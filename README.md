@@ -136,6 +136,10 @@ export function MyEditor(props: {
 
 MDXEditor はクライアント専用なので、`lazy(() => import(...))` などで遅延読み込みする。
 
+Next.js (App Router + OpenNext for Cloudflare) での配線 (Server Action での保存、
+`next/dynamic` での読み込み、画像の Route Handler、`wrangler.jsonc`) は
+[`docs/nextjs.md`](./docs/nextjs.md) にまとめている。
+
 `onInsertImage` を渡すと、画像ファイルの貼り付けとドラッグ&ドロップでも同じ流れで
 `<Image />` が入る (ツールバーが無くても動く)。ドロップした画像はドロップした位置に入る。
 テキストを含む貼り付けはそのままエディタに任せる。`placeholder` を渡すと、空のときに表示される。
