@@ -140,6 +140,14 @@ MDXEditor はクライアント専用なので、`lazy(() => import(...))` な�
 `<Image />` が入る (ツールバーが無くても動く)。ドロップした画像はドロップした位置に入る。
 テキストを含む貼り付けはそのままエディタに任せる。`placeholder` を渡すと、空のときに表示される。
 
+全部入りのツールバーは `fullToolbarContents()` (元に戻す/やり直し、段落種別、装飾、
+リスト、リンク、表、コードブロック、Admonition、区切り線) を
+`<HagakiEditor.Toolbar>{fullToolbarContents()}</HagakiEditor.Toolbar>` のように使う。
+リンクのダイアログとコードブロックのエディタ (CodeMirror) は `HagakiEditor` と
+`defaultPlugins()` に最初から入っている。コードブロックの言語は `codeBlockLanguages`
+(既定は `defaultCodeBlockLanguages`) で変えられる。`defaultToolbarContents()` は従来どおり
+段落種別・装飾・元に戻すだけを返す。
+
 ## 画像 (`hagaki/pending-images`)
 
 エディタに入れた画像は、保存するまでどこにもアップロードしない。
