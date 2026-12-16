@@ -167,8 +167,6 @@ committer 名が `"<表示名> (<userId>)"` になるため、コミットから
 - 完全な履歴が欲しいときは `modified` と該当ファイルの git コミットを
   date 昇順でマージする。
 - 記事の作成日時は `modified[0].date`、無ければ最初の git コミット日時。
-- hagaki 0.3 までは `modified[].player` だった。今は `userId` しか読まないので、
-  古いコンテンツは書き換えが要る（[README の破壊的変更](../README.md#破壊的変更-userid-への改名)）。
 
 移行記事を想定した frontmatter の例（`modified` 付き）:
 
