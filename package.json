@@ -128,7 +128,7 @@
         }
     },
     "devDependencies": {
-        "@biomejs/biome": "2.6.11",
+        "@biomejs/biome": "2.6.12",
         "@mdxeditor/editor": "^4.5.0",
         "@mdxeditor/gurx": "^1.2.4",
         "@types/node": "^26.6.6",
