@@ -14,7 +14,7 @@
     },
     "dependencies": {
         "@jsquash/avif": "^2.1.1",
-        "@mdxeditor/editor": "^4.3.3",
+        "@mdxeditor/editor": "^5.0.7",
         "@mdxeditor/gurx": "^1.2.4",
         "@morinoparty/hagaki": "workspace:*",
         "@radix-ui/react-label": "^2.1.17",
