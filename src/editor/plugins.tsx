@@ -6,6 +6,7 @@ import {
     CreateLink,
     codeBlockPlugin,
     codeMirrorPlugin,
+    type DirectiveDescriptor,
     directivesPlugin,
     headingsPlugin,
     InsertAdmonition,
@@ -47,6 +48,12 @@ export interface DefaultPluginsOptions {
      * text `""` entry is always added so fences in other languages load.
      */
     codeBlockLanguages?: Record<string, string>;
+    /**
+     * Descriptors for custom directives such as `:::right`. They are matched
+     * before the built-in admonitions. Without one, a body that contains the
+     * directive fails to parse in the editor.
+     */
+    directiveDescriptors?: DirectiveDescriptor[];
     toolbarContents?: () => ReactNode;
     toolbarClassName?: string;
 }
@@ -149,7 +156,10 @@ export function defaultPlugins(
         tablePlugin(),
         listsPlugin(),
         directivesPlugin({
-            directiveDescriptors: [AdmonitionDirectiveDescriptor],
+            directiveDescriptors: [
+                ...(options.directiveDescriptors ?? []),
+                AdmonitionDirectiveDescriptor,
+            ],
         }),
         // MDX `<Image />` support. Registered even without a resolver so
         // bodies that contain the component still parse instead of erroring.

@@ -34,6 +34,12 @@ export interface HagakiAdmonitionProps {
     children?: ReactNode;
 }
 
+export interface HagakiDirectiveProps {
+    /** The directive name (`right` for `:::right`). */
+    name: string;
+    children?: ReactNode;
+}
+
 export interface MarkdownToReactOptions {
     /**
      * Overrides for HTML elements (`a`, `pre`, …) and for `Image`, which
@@ -47,6 +53,11 @@ export interface MarkdownToReactOptions {
      * `<aside data-admonition="note">`.
      */
     admonition?: ComponentType<HagakiAdmonitionProps>;
+    /**
+     * Components for custom `:::name` containers, keyed by name. Admonition
+     * kinds always go to `admonition`; names missing here stay literal text.
+     */
+    directives?: Record<string, ComponentType<HagakiDirectiveProps>>;
 }
 
 export interface HagakiMarkdownProps extends MarkdownToReactOptions {
@@ -92,34 +103,43 @@ const FLOW_TYPES = new Set([
 // Internal hast element names, mapped to components in `rehypeReact`.
 const IMAGE_ELEMENT = "hagaki-image";
 const ADMONITION_ELEMENT = "hagaki-admonition";
+const DIRECTIVE_ELEMENT = "hagaki-directive";
 
 function isAdmonitionKind(name: string): name is AdmonitionKind {
     return (ADMONITION_KINDS as readonly string[]).includes(name);
 }
 
 /**
- * Allow-list transform: `<Image />` and admonition containers become internal
- * hast elements; every other directive / JSX / expression node is replaced
- * by its source text. remark-directive parses `参照:foo` as a `textDirective`,
- * so literal restoration is what keeps such prose intact.
+ * Allow-list transform: `<Image />`, admonition containers and the containers
+ * named in `directives` become internal hast elements; every other directive /
+ * JSX / expression node is replaced by its source text. remark-directive
+ * parses `参照:foo` as a `textDirective`, so literal restoration is what keeps
+ * such prose intact.
  */
-function remarkHagaki() {
+function remarkHagaki(directives: ReadonlySet<string>) {
     return (tree: MdNode, file: { toString(): string }) => {
         // micromark strips a leading BOM, so positions count without it.
-        transformChildren(tree, String(file).replace(/^\uFEFF/, ""));
+        const source = String(file).replace(/^\uFEFF/, "");
+        transformChildren(tree, { source, directives });
     };
 }
 
-function transformChildren(node: MdNode, source: string): void {
-    node.children = node.children?.map((child) => transform(child, source));
+interface TransformContext {
+    source: string;
+    /** Names of the custom containers that have a component. */
+    directives: ReadonlySet<string>;
 }
 
-function transform(node: MdNode, source: string): MdNode {
+function transformChildren(node: MdNode, context: TransformContext): void {
+    node.children = node.children?.map((child) => transform(child, context));
+}
+
+function transform(node: MdNode, context: TransformContext): MdNode {
     if (DIRECTIVE_TYPES.has(node.type) || MDX_TYPES.has(node.type)) {
-        return mapSpecialNode(node, source);
+        return mapSpecialNode(node, context);
     }
-    if (node.type === "html") return htmlImage(node, source) ?? node;
-    transformChildren(node, source);
+    if (node.type === "html") return htmlImage(node, context) ?? node;
+    transformChildren(node, context);
     return node;
 }
 
@@ -129,19 +149,22 @@ const mdxParser = unified().use(remarkParse).use(remarkMdx);
  * Plain-markdown fallback: `<Image />` arrives as raw HTML (which
  * remark-rehype drops), so reparse that one node as MDX to keep the image.
  */
-function htmlImage(node: MdNode, source: string): MdNode | undefined {
+function htmlImage(
+    node: MdNode,
+    context: TransformContext,
+): MdNode | undefined {
     if (!node.value?.startsWith(`<${IMAGE_COMPONENT_NAME}`)) return undefined;
     try {
         const [child] = (mdxParser.parse(node.value) as MdNode).children ?? [];
         return child && isImageComponentNode(child)
-            ? mapSpecialNode(child, source)
+            ? mapSpecialNode(child, context)
             : undefined;
     } catch {
         return undefined;
     }
 }
 
-function mapSpecialNode(node: MdNode, source: string): MdNode {
+function mapSpecialNode(node: MdNode, context: TransformContext): MdNode {
     if (isImageComponentNode(node)) {
         // uuid validation and dimension clamping live in the shared parser.
         const attrs = parseImageComponentAttributes(
@@ -164,23 +187,29 @@ function mapSpecialNode(node: MdNode, source: string): MdNode {
         node.children = [];
         return node;
     }
-    if (
-        node.type === "containerDirective" &&
-        node.name &&
-        isAdmonitionKind(node.name)
-    ) {
-        node.data = {
-            hName: ADMONITION_ELEMENT,
-            hProperties: { kind: node.name },
-        };
-        transformChildren(node, source);
-        return node;
+    if (node.type === "containerDirective" && node.name) {
+        if (isAdmonitionKind(node.name)) {
+            node.data = {
+                hName: ADMONITION_ELEMENT,
+                hProperties: { kind: node.name },
+            };
+            transformChildren(node, context);
+            return node;
+        }
+        if (context.directives.has(node.name)) {
+            node.data = {
+                hName: DIRECTIVE_ELEMENT,
+                hProperties: { name: node.name },
+            };
+            transformChildren(node, context);
+            return node;
+        }
     }
     const start = node.position?.start?.offset;
     const end = node.position?.end?.offset;
     const literal =
         start != null && end != null
-            ? source.slice(start, end)
+            ? context.source.slice(start, end)
             : (node.value ?? "");
     const text: MdNode = { type: "text", value: literal };
     // Block-level nodes need a paragraph so the text isn't a bare root child.
@@ -201,6 +230,7 @@ function render(
     const { Image: ImageComponent = Image, ...elements } =
         options.components ?? {};
     const Admonition = options.admonition ?? DefaultAdmonition;
+    const directives = options.directives ?? {};
     const components = {
         ...elements,
         [IMAGE_ELEMENT]: (props: Record<string, string | undefined>) => (
@@ -216,11 +246,17 @@ function render(
             kind: AdmonitionKind;
             children?: ReactNode;
         }) => <Admonition kind={props.kind}>{props.children}</Admonition>,
+        [DIRECTIVE_ELEMENT]: ({ name, children }: HagakiDirectiveProps) => {
+            const Directive = directives[name];
+            // Only names in `directives` get this element; this narrows the type.
+            if (!Directive) return children;
+            return <Directive name={name}>{children}</Directive>;
+        },
     } as Partial<Components>;
     const base = unified().use(remarkParse).use(remarkGfm);
     return (mdx ? base.use(remarkMdx) : base)
         .use(remarkDirective)
-        .use(remarkHagaki)
+        .use(remarkHagaki, new Set(Object.keys(directives)))
         .use(remarkRehype)
         .use(rehypeReact, { Fragment, jsx, jsxs, components })
         .processSync(source).result;
@@ -249,9 +285,9 @@ export function markdownToReact(
 
 /** Component form of {@link markdownToReact}. Output is unstyled. */
 export function HagakiMarkdown(props: HagakiMarkdownProps) {
-    const { source, components, admonition } = props;
+    const { source, components, admonition, directives } = props;
     return useMemo(
-        () => markdownToReact(source, { components, admonition }),
-        [source, components, admonition],
+        () => markdownToReact(source, { components, admonition, directives }),
+        [source, components, admonition, directives],
     );
 }

@@ -4,7 +4,8 @@
  *
  * No `eval`: the body is turned into React through an allow-list AST
  * transform (unified + remark + rehype-react), so it runs in Workers SSR.
- * Unknown directives and JSX/expression nodes are restored as literal text.
+ * Custom `:::name` containers render through the `directives` option;
+ * unknown directives and JSX/expression nodes are restored as literal text.
  * Output is unstyled (`<aside data-admonition="note">`).
  *
  * Needs the optional peers `rehype-react`, `remark-directive`, `remark-gfm`
@@ -13,6 +14,7 @@
 export type {
     AdmonitionKind,
     HagakiAdmonitionProps,
+    HagakiDirectiveProps,
     HagakiMarkdownProps,
     MarkdownToReactOptions,
 } from "./render/markdown.js";

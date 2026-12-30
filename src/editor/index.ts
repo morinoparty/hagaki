@@ -160,6 +160,7 @@ export const HagakiEditor = Object.assign(HagakiEditorRoot, {
 }) as HagakiEditorComponent;
 
 export type {
+    DirectiveDescriptor,
     MDXEditorMethods,
     RealmPlugin,
     Translation,
