@@ -16,6 +16,7 @@ import {
 import { resolveCdnUrl } from "../api/url.js";
 import { blurhashToDataUrl } from "../markdown/blurhash-data-url.js";
 import { blurhashFromBase64 } from "../markdown/blurhash64.js";
+import { extraDataAttributes } from "../markdown/image-extra.js";
 
 export interface HagakiImageUrlInput {
     articleId: string;
@@ -107,10 +108,8 @@ export interface HagakiImageProps {
     width?: number | string;
     height?: number | string;
     alt?: string;
-    /** Display size name, rendered as `data-size` for the app to style. */
-    size?: string;
-    /** Decoration name, rendered as `data-frame` for the app to style. */
-    frame?: string;
+    /** App-defined attributes, rendered as `data-<name>` for the app to style. */
+    extra?: Record<string, string>;
     /** Explicit src override (e.g. a blob preview URL). Skips `urlFor`. */
     src?: string;
     urlFor?: HagakiImageUrlResolver;
@@ -190,8 +189,7 @@ export function Image(props: HagakiImageProps) {
     return (
         <span
             data-hagaki-img=""
-            data-size={props.size}
-            data-frame={props.frame}
+            {...extraDataAttributes(props.extra)}
             className={props.className}
             style={wrapperStyle}
         >

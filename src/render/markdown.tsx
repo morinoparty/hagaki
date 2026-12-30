@@ -182,8 +182,8 @@ function mapSpecialNode(node: MdNode, context: TransformContext): MdNode {
                 w: attrs.width,
                 h: attrs.height,
                 alt: attrs.alt,
-                size: attrs.size,
-                frame: attrs.frame,
+                // One string: hast can't carry an object property.
+                extra: attrs.extra && JSON.stringify(attrs.extra),
             },
         };
         node.children = [];
@@ -242,8 +242,7 @@ function render(
                 width={props.w}
                 height={props.h}
                 alt={props.alt ?? ""}
-                size={props.size}
-                frame={props.frame}
+                extra={props.extra ? JSON.parse(props.extra) : undefined}
             />
         ),
         [ADMONITION_ELEMENT]: (props: {

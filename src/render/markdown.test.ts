@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
+import { imageComponentMarkdown } from "../markdown/image-jsx.js";
 import { markdownToReact } from "./markdown.js";
 
 const html = (source: string) => renderToStaticMarkup(markdownToReact(source));
@@ -17,14 +18,22 @@ describe("markdownToReact", () => {
         expect(out).toContain("aspect-ratio:1920/1080");
     });
 
-    it("exposes the image size and frame as data attributes", () => {
+    it("renders app-defined image attributes as data attributes", () => {
         const out = html(
-            `<Image imageId="${IMAGE_ID}" size="small" frame="polaroid" />`,
+            `<Image imageId="${IMAGE_ID}" alt="cat" size="small" caption="a &quot;b&quot;" onLoad="x" />`,
         );
-        expect(out).toContain('data-size="small" data-frame="polaroid"');
-        expect(
-            html(`<Image imageId="${IMAGE_ID}" size="A b" />`),
-        ).not.toContain("data-size");
+        expect(out).toContain('data-size="small"');
+        expect(out).toContain('data-caption="a &quot;b&quot;"');
+        // Names that are not lowercase, and known ones, are not passed on.
+        expect(out).not.toMatch(/data-(onload|alt|imageid)/i);
+    });
+
+    it("keeps app-defined attributes through a parse and write", () => {
+        const extra = { size: "small", caption: 'a "b" & c' };
+        const markdown = imageComponentMarkdown({ id: IMAGE_ID, extra });
+        expect(html(markdown)).toContain(
+            'data-caption="a &quot;b&quot; &amp; c"',
+        );
     });
 
     it("drops <Image /> with an invalid imageId", () => {
