@@ -66,6 +66,8 @@ export function imageComponentJsx(attrs: ImageComponentAttrs): {
             ...(attrs.width != null ? { width: String(attrs.width) } : {}),
             ...(attrs.height != null ? { height: String(attrs.height) } : {}),
             alt: attrs.alt ?? "",
+            ...(attrs.size ? { size: attrs.size } : {}),
+            ...(attrs.frame ? { frame: attrs.frame } : {}),
         },
     };
 }
@@ -110,6 +112,8 @@ export function createImageComponentDescriptor(
             { name: "width", type: "string" },
             { name: "height", type: "string" },
             { name: "alt", type: "string" },
+            { name: "size", type: "string" },
+            { name: "frame", type: "string" },
         ],
         hasChildren: false,
         // Module-level component so its identity is stable even though the
@@ -204,7 +208,7 @@ function ImageComponentEditor(props: JsxEditorProps) {
     if (!attrs) {
         return <span style={errorBoxStyle}>画像の指定が不正です</span>;
     }
-    const { id, width, height, alt } = attrs;
+    const { id, width, height, alt, size, frame } = attrs;
     const entry = getPending(id);
 
     if (entry?.status === "error") {
@@ -247,7 +251,12 @@ function ImageComponentEditor(props: JsxEditorProps) {
     };
 
     return (
-        <span data-hagaki-img="" style={wrapperStyle}>
+        <span
+            data-hagaki-img=""
+            data-size={size}
+            data-frame={frame}
+            style={wrapperStyle}
+        >
             {placeholder ? (
                 <img
                     src={placeholder}

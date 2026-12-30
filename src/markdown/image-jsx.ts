@@ -33,6 +33,10 @@ export interface ImageComponentAttrs {
     width?: number;
     height?: number;
     alt?: string;
+    /** Display size name chosen by the author (`small`). Styled by the app. */
+    size?: string;
+    /** Decoration name chosen by the author (`polaroid`). Styled by the app. */
+    frame?: string;
 }
 
 /** Largest dimension we'll trust from an (untrusted-ish) attribute value. */
@@ -67,6 +71,13 @@ function parseDimension(value: string | null | undefined): number | undefined {
     return i;
 }
 
+/** Lowercase names only: the value ends up in a `data-*` attribute. */
+const STYLE_NAME = /^[a-z][a-z0-9-]{0,31}$/;
+
+function parseStyleName(value: string | undefined): string | undefined {
+    return value && STYLE_NAME.test(value) ? value : undefined;
+}
+
 function isValidDimension(value: number | undefined): value is number {
     return (
         typeof value === "number" &&
@@ -97,6 +108,10 @@ export function imageComponentMarkdown(attrs: ImageComponentAttrs): string {
         parts.push(`height="${Math.floor(attrs.height)}"`);
     }
     if (attrs.alt != null) parts.push(`alt="${cleanAttrValue(attrs.alt)}"`);
+    const size = parseStyleName(attrs.size);
+    if (size) parts.push(`size="${size}"`);
+    const frame = parseStyleName(attrs.frame);
+    if (frame) parts.push(`frame="${frame}"`);
     return `<${IMAGE_COMPONENT_NAME} ${parts.join(" ")} />`;
 }
 
@@ -170,6 +185,8 @@ export function parseImageComponentAttributes(
         width: parseDimension(attrValue(attributes, "width")),
         height: parseDimension(attrValue(attributes, "height")),
         alt: attrValue(attributes, "alt"),
+        size: parseStyleName(attrValue(attributes, "size")),
+        frame: parseStyleName(attrValue(attributes, "frame")),
     };
 }
 

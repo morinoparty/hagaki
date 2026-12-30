@@ -107,6 +107,10 @@ export interface HagakiImageProps {
     width?: number | string;
     height?: number | string;
     alt?: string;
+    /** Display size name, rendered as `data-size` for the app to style. */
+    size?: string;
+    /** Decoration name, rendered as `data-frame` for the app to style. */
+    frame?: string;
     /** Explicit src override (e.g. a blob preview URL). Skips `urlFor`. */
     src?: string;
     urlFor?: HagakiImageUrlResolver;
@@ -186,6 +190,8 @@ export function Image(props: HagakiImageProps) {
     return (
         <span
             data-hagaki-img=""
+            data-size={props.size}
+            data-frame={props.frame}
             className={props.className}
             style={wrapperStyle}
         >

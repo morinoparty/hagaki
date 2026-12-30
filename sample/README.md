@@ -210,6 +210,8 @@ MDX（Markdown + `<Image />` コンポーネント + `:::note` などの admonit
 - `hagaki/react` の `<Image>` は既定で `<cdnBaseUrl>/article/<articleId>/assets/<imageId>.avif`
   を読む（`cdnBaseUrl` は `<HagakiImageConfig cdnBaseUrl={…}>`）。
 - 属性はすべて文字列属性（`width="1920"`、`width={1920}` ではない）。
+- 表示の大きさは `size="small"`、飾りは `frame="polaroid"` のように名前で書ける（任意、英小文字・数字・`-`）。
+  `data-size` / `data-frame` として出力されるので、名前とスタイルは利用側で決める。
 - `blurHash64` は [blurhash64](#blurhash64) と同じ base64 形式。生の blurhash や
   URL エンコードを属性に書かない。
 

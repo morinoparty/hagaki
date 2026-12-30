@@ -182,6 +182,8 @@ function mapSpecialNode(node: MdNode, context: TransformContext): MdNode {
                 w: attrs.width,
                 h: attrs.height,
                 alt: attrs.alt,
+                size: attrs.size,
+                frame: attrs.frame,
             },
         };
         node.children = [];
@@ -240,6 +242,8 @@ function render(
                 width={props.w}
                 height={props.h}
                 alt={props.alt ?? ""}
+                size={props.size}
+                frame={props.frame}
             />
         ),
         [ADMONITION_ELEMENT]: (props: {

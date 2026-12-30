@@ -17,6 +17,16 @@ describe("markdownToReact", () => {
         expect(out).toContain("aspect-ratio:1920/1080");
     });
 
+    it("exposes the image size and frame as data attributes", () => {
+        const out = html(
+            `<Image imageId="${IMAGE_ID}" size="small" frame="polaroid" />`,
+        );
+        expect(out).toContain('data-size="small" data-frame="polaroid"');
+        expect(
+            html(`<Image imageId="${IMAGE_ID}" size="A b" />`),
+        ).not.toContain("data-size");
+    });
+
     it("drops <Image /> with an invalid imageId", () => {
         expect(html('<Image imageId="../x" />')).not.toContain("<img");
     });
