@@ -4,6 +4,7 @@ import {
     AdmonitionDirectiveDescriptor,
     codeBlockPlugin,
     createRootEditorSubscription$,
+    type DirectiveDescriptor,
     directivesPlugin,
     headingsPlugin,
     imagePlugin,
@@ -87,6 +88,12 @@ export interface HagakiEditorRootProps {
      * `""` entry is always added so fences in other languages load.
      */
     codeBlockLanguages?: Record<string, string>;
+    /**
+     * Descriptors for custom directives such as `:::right`. They are matched
+     * before the built-in admonitions. Without one, a body that contains the
+     * directive fails to parse in the editor.
+     */
+    directiveDescriptors?: DirectiveDescriptor[];
     className?: string;
     /** Shown while the editor is empty (MDXEditor's `placeholder`). */
     placeholder?: ReactNode;
@@ -250,7 +257,10 @@ function buildPlugins(
         tablePlugin(),
         listsPlugin(),
         directivesPlugin({
-            directiveDescriptors: [AdmonitionDirectiveDescriptor],
+            directiveDescriptors: [
+                ...(props.directiveDescriptors ?? []),
+                AdmonitionDirectiveDescriptor,
+            ],
         }),
         // MDX `<Image />` support. Registered even without a resolver so
         // bodies that contain the component still parse instead of erroring.

@@ -41,6 +41,27 @@ describe("markdownToReact", () => {
         expect(html(":::foo\nbar\n:::")).toBe("<p>:::foo\nbar\n:::</p>");
     });
 
+    it("renders custom containers with the matching component", () => {
+        const out = renderToStaticMarkup(
+            markdownToReact(":::right\nby **me**\n:::\n\n:::foo\nbar\n:::", {
+                directives: {
+                    right: ({ name, children }) =>
+                        createElement("div", { className: name }, children),
+                },
+            }),
+        );
+        expect(out).toBe(
+            '<div class="right"><p>by <strong>me</strong></p></div>\n<p>:::foo\nbar\n:::</p>',
+        );
+    });
+
+    it("does not treat Object.prototype names as custom containers", () => {
+        const out = renderToStaticMarkup(
+            markdownToReact(":::constructor\nx\n:::", { directives: {} }),
+        );
+        expect(out).toBe("<p>:::constructor\nx\n:::</p>");
+    });
+
     it("restores unknown JSX literally", () => {
         expect(html("a <Foo bar /> b")).toBe("<p>a &lt;Foo bar /&gt; b</p>");
     });

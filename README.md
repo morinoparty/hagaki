@@ -118,6 +118,22 @@ import { HagakiMarkdown } from "@morinoparty/hagaki/react/mdx";
 </HagakiImageConfig>;
 ```
 
+`:::right` のような独自のコンテナは、名前ごとのコンポーネントを `directives` に渡して描画する。渡していない名前は、書いたとおりの文字列で出力する。
+
+```tsx
+import type { HagakiDirectiveProps } from "@morinoparty/hagaki/react/mdx";
+
+const directives = {
+    right: ({ children }: HagakiDirectiveProps) => (
+        <div style={{ textAlign: "right" }}>{children}</div>
+    ),
+};
+
+<HagakiMarkdown source={post.body} directives={directives} />;
+```
+
+エディタで同じ記法を扱うには、MDXEditor の `DirectiveDescriptor` を `HagakiEditor` または `defaultPlugins` の `directiveDescriptors` に渡す。渡さないと、その記法を含む本文をエディタが読み込めない。
+
 ## 画像 (`hagaki/pending-images`)
 
 エディタに挿入した画像はブラウザ上で AVIF にエンコードしてタブのメモリに保持し、保存時に本文と同じコミットへまとめる（一時ストレージは不要）。
