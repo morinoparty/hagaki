@@ -19,7 +19,7 @@ GitHub をストレージにする、headless なマークダウンエディタ�
 ```sh
 pnpm add @morinoparty/hagaki
 # エディタを使う場合 (lexical は @mdxeditor/editor と同じ版にそろえる)
-pnpm add @mdxeditor/editor @mdxeditor/gurx lexical@^0.54.0 react react-dom
+pnpm add @mdxeditor/editor@^5 @mdxeditor/gurx lexical@^0.54.0 react react-dom
 # 本文を hagaki/react/mdx で描画する場合
 pnpm add react rehype-react remark-directive remark-gfm remark-rehype
 # hagaki migrate で画像を変換する場合
