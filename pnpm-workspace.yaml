@@ -13,6 +13,12 @@ catalog:
 
 overrides:
     vite@*: "catalog:"
+    # miniflare and @cloudflare/vite-plugin pin a vulnerable ws even in their latest releases.
+    # Remove this once both pin 8.23.4 or later.
+    "ws@>=8.0.0 <8.23.4": ^8.23.4
+    # @mdxeditor/editor pins a vulnerable js-yaml 4 even in its latest release.
+    # Remove this once it pins 4.3.3 or later.
+    "js-yaml@>=4.0.0 <4.3.3": ^4.3.3
 
 minimumReleaseAgeExclude:
     - "@cloudflare/runtime-types@0.1.14"
